@@ -364,7 +364,7 @@ class SwizzlerTests: XCTestCase {
 
     func testUnswizzle_restoresAllSwizzledMethods() {
         // Setup: Swizzle multiple methods
-        Swizzler.swizzleViewControllerLifecycle()  // Swizzles viewDidAppear, viewDidDisappear
+        Swizzler.swizzleViewControllerLifecycle()  // Swizzles viewDidAppear:
         Swizzler.swizzleSendEvent()  // Swizzles sendEvent(_:)
 
         guard

@@ -95,7 +95,7 @@ class MPSessionReplayInstanceTests: BaseTests {
 
         startRecording()
 
-        XCTAssertTrue(MPSessionReplayInstance.isSwizzled)
+        XCTAssertTrue(MPSessionReplayInstance.isSwizzled, "startRecording should have installed its swizzles")
         XCTAssertEqual(method_getImplementation(layoutSubviews), originalIMP)
         Swizzler.shared.unswizzle()
     }
