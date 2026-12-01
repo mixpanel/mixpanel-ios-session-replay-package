@@ -14,7 +14,6 @@ import UIKit
 protocol MPSessionReplaying {
     var isRecording: Bool { get set }
     func record(_ triggerTimestamp: Int64?)
-    func markScreenDirty()
 }
 
 protocol TouchEventProcessing {
@@ -32,10 +31,6 @@ private typealias ViewControllerLifecycleBlock =
     @convention(block) (
         UIViewController, Bool
     ) -> Void
-
-private typealias LayoutSubviewsIMP = @convention(c) (UIView, Selector) -> Void
-
-private typealias LayoutSubviewsBlock = @convention(block) (UIView) -> Void
 
 private typealias SendEventIMP =
     @convention(c) (
@@ -85,7 +80,7 @@ struct SwizzledMethod: Hashable {
 //MARK: - Swizzler
 
 /// A utility class providing convenience methods to swizzle key methods
-/// (viewDidAppear:, viewDidDisappear:, layoutSubviews, and sendEvent(_:))
+/// (viewDidAppear:, viewWillDisappear:, present(_:animated:completion:), and sendEvent(_:))
 /// via direct replacement swizzling.
 final class Swizzler: TouchEventProcessing {
     static let shared = Swizzler()
@@ -187,30 +182,6 @@ final class Swizzler: TouchEventProcessing {
                     vc, #selector(UIViewController.viewDidAppear(_:)), animated)
                 // Call our logic
                 dispatchRecord()
-            }
-        }
-    }
-
-    // MARK: - UIView layoutSubviews
-
-    fileprivate static func markScreenDirtyAfterLayout() {
-        guard Swizzler.shared.sessionReplay?.isRecording == true else { return }
-
-        Swizzler.shared.sessionReplay?.markScreenDirty()
-    }
-
-    /// Swizzles `layoutSubviews` in `UIView`.
-    static func swizzleLayoutSubviews() {
-        Swizzler.swizzle(
-            in: UIView.self,
-            selector: #selector(UIView.layoutSubviews),
-            oldSig: LayoutSubviewsIMP.self,
-            newSig: LayoutSubviewsBlock.self
-        ) { originalImp in
-            return { (view) in
-                // Call the original implementation
-                originalImp(view, #selector(UIView.layoutSubviews))
-                markScreenDirtyAfterLayout()
             }
         }
     }

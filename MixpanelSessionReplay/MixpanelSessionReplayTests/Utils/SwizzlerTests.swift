@@ -19,12 +19,10 @@ import XCTest
 // Mock for MPSessionReplay
 class MockMPSessionReplay: MPSessionReplaying {
     var recordCalled = false
-    var markScreenDirtyCalled = false
     var lastRecordTimestamp: Int64?
     var isRecording: Bool = false
 
     var recordExpectation: XCTestExpectation?
-    var markScreenDirtyExpectation: XCTestExpectation?
 
     // Private serial queue for synchronizing access to expectation fulfillment logic
     private let expectationAccessQueue = DispatchQueue(label: "com.mixpanel.mockMPSessionReplay.expectationAccessQueue")
@@ -51,57 +49,32 @@ class MockMPSessionReplay: MPSessionReplaying {
         }
     }
 
-    func markScreenDirty() {
-        // Synchronize access to markScreenDirtyCalled and markScreenDirtyExpectation
-        expectationAccessQueue.sync {
-            // This flag can be set here; multiple sets to true are idempotent.
-            self.markScreenDirtyCalled = true
-            print(
-                "[MockMPSessionReplay DEBUG] markScreenDirty() called on \(self) (SYNC BLOCK). Current markDirtyExpectation: \(String(describing: self.markScreenDirtyExpectation))"
-            )
-
-            if let expectationToFulfill = self.markScreenDirtyExpectation {
-                print("[MockMPSessionReplay DEBUG] Fulfilling markDirtyExpectation: \(expectationToFulfill)")
-                expectationToFulfill.fulfill()
-                self.markScreenDirtyExpectation = nil
-                print(
-                    "[MockMPSessionReplay DEBUG] markDirtyExpectation has been nilled out after fulfilling (SYNC BLOCK)."
-                )
-            } else {
-                print("[MockMPSessionReplay DEBUG] No active markDirtyExpectation to fulfill (SYNC BLOCK).")
-            }
-        }
-    }
-
     func reset() {
         // Also synchronize reset as it modifies the expectations
         expectationAccessQueue.sync {
             print(
                 "[MockMPSessionReplay DEBUG] reset() called on \(self) (SYNC BLOCK). Clearing flags and expectations.")
             recordCalled = false
-            markScreenDirtyCalled = false
             lastRecordTimestamp = nil
             recordExpectation = nil
-            markScreenDirtyExpectation = nil
         }
     }
 
     func prepareForTest(
-        recordExpectation: XCTestExpectation? = nil, markScreenDirtyExpectation: XCTestExpectation? = nil
+        recordExpectation: XCTestExpectation? = nil
     ) {
         // This method is called from the main test thread, typically before any concurrent access.
         // The reset() call is now internally synchronized.
         print(
-            "[MockMPSessionReplay DEBUG] prepareForTest called on \(self). Incoming recordExpectation: \(String(describing: recordExpectation)), Incoming markDirtyExpectation: \(String(describing: markScreenDirtyExpectation))"
+            "[MockMPSessionReplay DEBUG] prepareForTest called on \(self). Incoming recordExpectation: \(String(describing: recordExpectation))"
         )
         self.reset()
 
         // These assignments are fine here as they happen before concurrent tasks typically start for a new test.
         // The critical part is that read-fulfill-write on the expectation itself is synchronized.
         self.recordExpectation = recordExpectation
-        self.markScreenDirtyExpectation = markScreenDirtyExpectation
         print(
-            "[MockMPSessionReplay DEBUG] prepareForTest finished. Current recordExpectation: \(String(describing: self.recordExpectation)), Current markDirtyExpectation: \(String(describing: self.markScreenDirtyExpectation))"
+            "[MockMPSessionReplay DEBUG] prepareForTest finished. Current recordExpectation: \(String(describing: self.recordExpectation))"
         )
     }
 }
@@ -129,19 +102,6 @@ class TestViewController: UIViewController {
     func resetTestFlags() {
         originalViewDidAppearCalled = false
         originalViewDidDisappearCalled = false
-    }
-}
-
-class TestView: UIView {
-    var originalLayoutSubviewsCalled = false
-
-    override func layoutSubviews() {
-        super.layoutSubviews()  // Swizzled chain
-        originalLayoutSubviewsCalled = true
-    }
-
-    func resetTestFlags() {
-        originalLayoutSubviewsCalled = false
     }
 }
 
@@ -297,93 +257,6 @@ class SwizzlerTests: XCTestCase {
         XCTAssertFalse(self.mockMPSessionReplay.recordCalled)
     }
 
-    // MARK: - UIView layoutSubviews Swizzling
-
-    func testSwizzleLayoutSubviews_WhenSessionStarted_CallsOriginalAndCustomLogic() {
-        let testView = TestView()
-        mockMPSessionReplay.isRecording = true
-
-        let markDirtyExpectation = expectation(
-            description: "MPSessionReplay.markScreenDirty() should be called")
-        mockMPSessionReplay.prepareForTest(
-            markScreenDirtyExpectation: markDirtyExpectation)
-
-        Swizzler.swizzleLayoutSubviews()
-        testView.layoutSubviews()
-
-        waitForExpectations(timeout: 5.0) { error in
-            XCTAssertNil(error)
-            XCTAssertTrue(testView.originalLayoutSubviewsCalled)
-            XCTAssertTrue(self.mockMPSessionReplay.markScreenDirtyCalled)
-        }
-    }
-
-    func testSwizzleLayoutSubviews_WhenSessionNotStarted_CallsOriginalOnly() {
-        let testView = TestView()
-        mockMPSessionReplay.isRecording = false
-
-        mockMPSessionReplay.prepareForTest()
-
-        Swizzler.swizzleLayoutSubviews()
-        testView.layoutSubviews()
-
-        let _ = XCTWaiter.wait(
-            for: [XCTestExpectation(description: "Short wait")], timeout: 0.2)
-        XCTAssertTrue(testView.originalLayoutSubviewsCalled)
-        XCTAssertFalse(self.mockMPSessionReplay.markScreenDirtyCalled)  // Check instance mock
-    }
-
-    func testSwizzleLayoutSubviews_CallsMarkScreenDirty() {
-        let testView = TestView()
-        mockMPSessionReplay.isRecording = true
-
-        let markDirtyExpectation = expectation(
-            description: "MPSessionReplay.markScreenDirty() should be called")
-        mockMPSessionReplay.prepareForTest(
-            markScreenDirtyExpectation: markDirtyExpectation)
-
-        Swizzler.swizzleLayoutSubviews()
-        testView.layoutSubviews()
-
-        waitForExpectations(timeout: 5.0) { error in
-            XCTAssertNil(error)
-            XCTAssertTrue(testView.originalLayoutSubviewsCalled)
-            XCTAssertTrue(self.mockMPSessionReplay.markScreenDirtyCalled)
-        }
-    }
-
-    func testUnswizzleLayoutSubviews_RestoresOriginalBehavior() {
-        let testView = TestView()
-        mockMPSessionReplay.isRecording = true
-
-        // Verify swizzling is working
-        let markDirtyExpectation = expectation(description: "MPSessionReplay.markScreenDirty() called")
-        mockMPSessionReplay.prepareForTest(markScreenDirtyExpectation: markDirtyExpectation)
-
-        Swizzler.swizzleLayoutSubviews()
-        testView.layoutSubviews()
-
-        wait(for: [markDirtyExpectation], timeout: 5.0)
-
-        // Small delay to ensure sync block completes after expectation fulfillment
-        Thread.sleep(forTimeInterval: 0.01)
-
-        XCTAssertTrue(self.mockMPSessionReplay.markScreenDirtyCalled)
-
-        // Reset state and test unswizzling
-        testView.resetTestFlags()
-        mockMPSessionReplay.prepareForTest()
-
-        Swizzler.shared.unswizzle()
-        testView.layoutSubviews()
-
-        // Replace XCTWaiter hack with simple sleep (verifying no async call happens)
-        Thread.sleep(forTimeInterval: 0.1)
-
-        XCTAssertTrue(testView.originalLayoutSubviewsCalled)
-        XCTAssertFalse(self.mockMPSessionReplay.markScreenDirtyCalled)
-    }
-
     // MARK: - UIApplication sendEvent Swizzling
 
     func testSwizzleSendEvent_ChangesIMPAndCachesOriginal() {
@@ -492,14 +365,14 @@ class SwizzlerTests: XCTestCase {
     func testUnswizzle_restoresAllSwizzledMethods() {
         // Setup: Swizzle multiple methods
         Swizzler.swizzleViewControllerLifecycle()  // Swizzles viewDidAppear, viewDidDisappear
-        Swizzler.swizzleLayoutSubviews()  // Swizzles layoutSubviews
+        Swizzler.swizzleSendEvent()  // Swizzles sendEvent(_:)
 
         guard
             let vdaMethod = class_getInstanceMethod(
                 UIViewController.self,
                 #selector(UIViewController.viewDidAppear(_:))),
-            let lsMethod = class_getInstanceMethod(
-                UIView.self, #selector(UIView.layoutSubviews))
+            let seMethod = class_getInstanceMethod(
+                UIApplication.self, #selector(UIApplication.sendEvent(_:)))
         else {
             XCTFail("Failed to get methods for unswizzle all test.")
             return
@@ -508,33 +381,33 @@ class SwizzlerTests: XCTestCase {
         let originalVDAImp = Swizzler.shared.originalImplementation(
             of: SwizzledMethod(
                 method: vdaMethod, className: UIViewController.self))
-        let originalLSImp = Swizzler.shared.originalImplementation(
-            of: SwizzledMethod(method: lsMethod, className: UIView.self))
+        let originalSEImp = Swizzler.shared.originalImplementation(
+            of: SwizzledMethod(method: seMethod, className: UIApplication.self))
 
         XCTAssertNotNil(originalVDAImp, "Original VDA IMP should be cached.")
-        XCTAssertNotNil(originalLSImp, "Original LS IMP should be cached.")
+        XCTAssertNotNil(originalSEImp, "Original sendEvent IMP should be cached.")
 
         let currentVDAImp = method_getImplementation(vdaMethod)
-        let currentLSImp = method_getImplementation(lsMethod)
+        let currentSEImp = method_getImplementation(seMethod)
 
         XCTAssertNotEqual(
             currentVDAImp, originalVDAImp, "VDA IMP should be swizzled.")
         XCTAssertNotEqual(
-            currentLSImp, originalLSImp, "LS IMP should be swizzled.")
+            currentSEImp, originalSEImp, "sendEvent IMP should be swizzled.")
 
         // Act: Unswizzle all
         Swizzler.shared.unswizzle()
 
         // Assert: Implementations are restored
         let restoredVDAImp = method_getImplementation(vdaMethod)
-        let restoredLSImp = method_getImplementation(lsMethod)
+        let restoredSEImp = method_getImplementation(seMethod)
 
         XCTAssertEqual(
             restoredVDAImp, originalVDAImp,
             "viewDidAppear implementation should be restored to original.")
         XCTAssertEqual(
-            restoredLSImp, originalLSImp,
-            "layoutSubviews implementation should be restored to original.")
+            restoredSEImp, originalSEImp,
+            "sendEvent implementation should be restored to original.")
     }
 }
 
