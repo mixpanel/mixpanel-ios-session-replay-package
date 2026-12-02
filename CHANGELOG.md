@@ -6,8 +6,11 @@
 
 ### Fixes
 
-- deprecate CocoaPods support in favor of Swift Package Manager ([#61](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/61))
-- stop swizzling UIView.layoutSubviews (#63) ([#63](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/63))
+- Fix app freeze on iOS 27.3 when a text field becomes first responder during a navigation push ([#63](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/63), reported in [mixpanel/mixpanel-swift#805](https://github.com/mixpanel/mixpanel-swift/issues/805))
+
+### Deprecations
+
+- CocoaPods support is deprecated in favor of Swift Package Manager ([#61](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/61))
 
 [Full Changelog](https://github.com/mixpanel/mixpanel-ios-session-replay-package/compare/2.0.0...2.1.0)
 
