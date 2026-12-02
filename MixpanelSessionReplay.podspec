@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name                  = 'MixpanelSessionReplay'
-  s.version               = '2.0.0'
+  s.version               = '2.1.0'
   s.summary               = 'Mixpanel Session Replay library for iOS (Swift)'
   s.description           = 'Mixpanel Session Replay library for iOS (Swift). CocoaPods support is deprecated; use Swift Package Manager. See https://github.com/mixpanel/mixpanel-ios-session-replay-package#installation'
   s.deprecated            = true
