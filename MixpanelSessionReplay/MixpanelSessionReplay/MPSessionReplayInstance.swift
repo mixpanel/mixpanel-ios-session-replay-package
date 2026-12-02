@@ -13,8 +13,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
     static var lastRecordTimestamp: Int64 = 0
     static var isSwizzled: Bool = false
 
-    private var _screenIsDirty: Bool = true
-
     var flushService: FlushService
     var eventService: EventService
 
@@ -140,17 +138,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
         )
     }
 
-    @objc func markScreenDirty() {
-        // Use main queue for immediate, lightweight flag setting
-        // markScreenDirty() is just a boolean setter - no performance impact
-        ThreadUtils.runOnMainThread { [weak self] in
-            self?._screenIsDirty = true
-        }
-    }
-
-    func isScreenDirty() -> Bool {
-        return _screenIsDirty
-    }
     func removeObservers() {
         //Remove all observers set
         NotificationCenter.default.removeObserver(self)
@@ -189,7 +176,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
             return
         }
         Swizzler.swizzleViewControllerLifecycle()
-        Swizzler.swizzleLayoutSubviews()
         Swizzler.swizzleSendEvent()
 
         MPSessionReplayInstance.isSwizzled = true
@@ -271,7 +257,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
             )
             return
         }
-        markScreenDirty()
         record()
     }
 
@@ -285,7 +270,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
             )
             return
         }
-        markScreenDirty()
         TouchEventTracker.processEvent(event)
     }
 
@@ -338,7 +322,7 @@ open class MPSessionReplayInstance: MPSessionReplaying {
     ///   to its touch, tying the two events and leaving the service's touch-gated sampler
     ///   to break the tie by sort stability. Android and Flutter stamp at the pixels too.
     func record(_ triggerTimestamp: Int64? = nil) {
-        if shouldRecordSession && isScreenDirty() {
+        if shouldRecordSession {
             let triggeredAtMs = triggerTimestamp ?? TimestampUtils.timestamp()
             let elapsedTime = triggeredAtMs - MPSessionReplayInstance.lastRecordTimestamp
 
@@ -380,7 +364,6 @@ open class MPSessionReplayInstance: MPSessionReplaying {
     ///   pipeline drained — while touches are accurate at the source. Same reasoning as
     ///   Android's `RawScreenshotEvent.timestamp`.
     func processScreenshot(_ screenshot: Data, timestamp: Int64) {
-        _screenIsDirty = false
         // Move event publishing to a background thread
         DispatchQueue.global(qos: .utility).async {
             EventPublisher.shared.publishSessionEvent(
