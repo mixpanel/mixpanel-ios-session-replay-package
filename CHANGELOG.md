@@ -1,3 +1,15 @@
+## [2.1.0](https://github.com/mixpanel/mixpanel-ios-session-replay-package/tree/2.1.0) (2026-12-02)
+
+### Features
+
+- accept MixpanelIdentity for hierarchical groups (#60) ([#60](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/60))
+
+### Fixes
+
+- stop swizzling UIView.layoutSubviews (#63) ([#63](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/63))
+
+[Full Changelog](https://github.com/mixpanel/mixpanel-ios-session-replay-package/compare/2.0.0...2.1.0)
+
 ## [2.0.0](https://github.com/mixpanel/mixpanel-ios-session-replay-package/tree/2.0.0) (2026-10-08)
 
 ### Breaking changes([#58](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/58))
