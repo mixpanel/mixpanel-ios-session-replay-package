@@ -6,6 +6,7 @@
 
 ### Fixes
 
+- deprecate CocoaPods support in favor of Swift Package Manager ([#61](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/61))
 - stop swizzling UIView.layoutSubviews (#63) ([#63](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/63))
 
 [Full Changelog](https://github.com/mixpanel/mixpanel-ios-session-replay-package/compare/2.0.0...2.1.0)
