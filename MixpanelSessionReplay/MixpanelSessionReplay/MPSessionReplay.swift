@@ -197,7 +197,9 @@ final class MPSessionReplayManager {
 
             ThreadUtils.runOnMainThread {
                 // Use the updated config that may have been merged with remote settings
-                self.instance = MPSessionReplayInstance(token: token, distinctId: distinctId, config: updatedConfig)
+                self.instance = MPSessionReplayInstance(
+                    token: token, distinctId: distinctId, config: updatedConfig,
+                    maskingRules: settings?.sdkConfig?.config?.maskingRules ?? [])
                 self.setupEventTriggers(
                     token: token, recordingEventTriggers: settings?.sdkConfig?.config?.recordingEventTriggers)
                 completion(.success(self.instance))

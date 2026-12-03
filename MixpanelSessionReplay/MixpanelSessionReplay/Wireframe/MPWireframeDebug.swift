@@ -59,12 +59,17 @@ public struct MPWireframeDebugSnapshot {
         public let text: String?
         public let bounds: [Int]
         public let maskDecision: MPMaskDecision
+        /// The identifier the app gave the view, when it has one.
+        public let id: String?
 
-        public init(role: String, text: String?, bounds: [Int], maskDecision: MPMaskDecision) {
+        public init(
+            role: String, text: String?, bounds: [Int], maskDecision: MPMaskDecision, id: String? = nil
+        ) {
             self.role = role
             self.text = text
             self.bounds = bounds
             self.maskDecision = maskDecision
+            self.id = id
         }
     }
 
@@ -90,7 +95,8 @@ public struct MPWireframeDebugSnapshot {
                     role: e.role,
                     text: e.text,
                     bounds: e.bounds,
-                    maskDecision: e.maskDecision.rawValue
+                    maskDecision: e.maskDecision.rawValue,
+                    id: e.id
                 )
             }
         )
@@ -113,6 +119,7 @@ private struct DebugSnapshotJSON: Encodable {
         let text: String?
         let bounds: [Int]
         let maskDecision: String
+        let id: String?
 
         private enum CodingKeys: String, CodingKey {
             case role, text, bounds, maskDecision

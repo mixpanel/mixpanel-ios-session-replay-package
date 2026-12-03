@@ -25,4 +25,6 @@ struct WireframeElementJson: Codable, Equatable, Hashable {
     let text: String?
     /// `[x, y, w, h]` in window-relative pixels.
     let bounds: [Int]
+    /// The identifier the app gave the view; omitted when the view has none.
+    let id: String?
 }

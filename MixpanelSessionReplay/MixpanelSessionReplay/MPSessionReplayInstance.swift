@@ -34,7 +34,9 @@ open class MPSessionReplayInstance: MPSessionReplaying {
     var taskId = UIBackgroundTaskIdentifier.invalid
     #endif
 
-    init(token: String, distinctId: String, config: MPSessionReplayConfig) {
+    init(
+        token: String, distinctId: String, config: MPSessionReplayConfig, maskingRules: [MaskingRule] = []
+    ) {
         self.config = config
         self.token = token
         self.wifiOnly = config.wifiOnly
@@ -70,6 +72,9 @@ open class MPSessionReplayInstance: MPSessionReplaying {
                 wireframesOptions.useAccessibilityLabelFallback
             SensitiveViewManager.shared.wireframeCollectionEnabled = true
         }
+
+        // Rules must be in place before recording auto-starts below.
+        SensitiveViewManager.shared.remoteMaskingRules = maskingRules
 
         // This will not trigger the didSet of autoMaskedViews, so we need to call the update method here to make sure the masking is updated according to the config during initialization.
         self.autoMaskedViews = config.autoMaskedViews

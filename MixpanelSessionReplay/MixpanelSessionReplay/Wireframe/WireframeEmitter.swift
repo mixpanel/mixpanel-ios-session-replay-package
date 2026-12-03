@@ -227,7 +227,8 @@ final class WireframeEmitter {
                 WireframeElementJson(
                     role: element.role.wireName,
                     text: wireText(for: element),
-                    bounds: [element.x, element.y, element.w, element.h]
+                    bounds: [element.x, element.y, element.w, element.h],
+                    id: element.id
                 )
             }
         )
@@ -264,7 +265,8 @@ final class WireframeEmitter {
                         role: element.role.wireName,
                         text: wireText(for: element),
                         bounds: [element.x, element.y, element.w, element.h],
-                        maskDecision: element.decision
+                        maskDecision: element.decision,
+                        id: element.id
                     )
                 }
             )

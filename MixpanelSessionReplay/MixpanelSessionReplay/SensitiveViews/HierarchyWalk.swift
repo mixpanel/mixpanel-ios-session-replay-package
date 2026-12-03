@@ -81,6 +81,11 @@ final class HierarchyWalk {
     private(set) var safeFrames: Set<HashableRect> = []
     private(set) var wireframes: [WireframeElement] = []
 
+    /// Regions named by an `.mpIdentifier(_:)` marker. SwiftUI renders the named content into
+    /// views and layers of its own, so each region is paired with the element it covers once
+    /// the walk is done.
+    private(set) var identifiedRegions: [(rect: CGRect, id: String)] = []
+
     init(window: UIView, collectingWireframes: Bool) {
         self.window = window
         self.collectingWireframes = collectingWireframes
@@ -123,13 +128,20 @@ final class HierarchyWalk {
         text: String? = nil,
         at rect: HashableRect?,
         decision: MPMaskDecision,
+        id: String? = nil,
         in context: WalkContext
     ) -> Bool {
         guard collectingWireframes, !context.insideWireframeLeaf, let rect else { return false }
         wireframes.append(
             WireframeElement.from(
-                role: role, text: text, rect: rect.cgRect, decision: decision))
+                role: role, text: text, rect: rect.cgRect, decision: decision, id: id))
         return true
+    }
+
+    /// Remembers the region an `.mpIdentifier(_:)` marker names. A no-op when wireframes are off.
+    func recordIdentifiedRegion(_ rect: CGRect, id: String) {
+        guard collectingWireframes else { return }
+        identifiedRegions.append((rect: rect, id: id))
     }
 
     /// Tier 1 of the text precedence chain: text the developer authored with

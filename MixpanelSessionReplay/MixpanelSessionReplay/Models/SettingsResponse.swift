@@ -35,13 +35,52 @@ struct SDKConfigWrapper: Codable {
     let error: String?
 }
 
+/// A dashboard-managed rule that masks every view whose identifier matches `pattern`.
+/// `*` in the pattern stands for any run of characters.
+struct MaskingRule: Codable, Equatable {
+    let id: String
+    let pattern: String
+    let enabled: Bool
+}
+
 struct SDKConfig: Codable {
     let recordSessionsPercent: Double?
     let recordingEventTriggers: [String: RecordingEventTrigger]?
+    let maskingRules: [MaskingRule]?
 
     private enum CodingKeys: String, CodingKey {
         case recordSessionsPercent = "record_sessions_percent"
         case recordingEventTriggers = "recording_event_triggers"
+        case maskingRules = "masking_rules"
+    }
+
+    init(
+        recordSessionsPercent: Double?,
+        recordingEventTriggers: [String: RecordingEventTrigger]?,
+        maskingRules: [MaskingRule]? = nil
+    ) {
+        self.recordSessionsPercent = recordSessionsPercent
+        self.recordingEventTriggers = recordingEventTriggers
+        self.maskingRules = maskingRules
+    }
+
+    /// A malformed rule is skipped on its own, so one bad entry cannot discard the other rules
+    /// or the rest of the config.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        recordSessionsPercent = try container.decodeIfPresent(Double.self, forKey: .recordSessionsPercent)
+        recordingEventTriggers = try container.decodeIfPresent(
+            [String: RecordingEventTrigger].self, forKey: .recordingEventTriggers)
+        let lossyRules = try? container.decodeIfPresent([LossyDecodable<MaskingRule>].self, forKey: .maskingRules)
+        maskingRules = lossyRules?.compactMap { $0.value }
+    }
+}
+
+private struct LossyDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
     }
 }
 

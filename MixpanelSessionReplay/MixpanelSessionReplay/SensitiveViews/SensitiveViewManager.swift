@@ -109,6 +109,21 @@ class SensitiveViewManager {
 
     var sensitiveClasses: [AnyClass] = []
 
+    /// Masking rules from the dashboard. A view whose identifier matches the pattern of a rule
+    /// that is switched on is masked like an explicit `mpReplaySensitive(true)`: it also
+    /// overrides an unmask (`mpReplaySensitive(false)`), since a rule can only add masking.
+    /// Set once when the instance is created.
+    var remoteMaskingRules: [MaskingRule] = [] {
+        didSet {
+            enabledRemoteMaskingPatterns = remoteMaskingRules.filter { $0.enabled }.map { $0.pattern }
+            remoteMaskingMatchCache.removeAll()
+        }
+    }
+
+    private var enabledRemoteMaskingPatterns: [String] = []
+    private var remoteMaskingMatchCache: [String: Bool] = [:]
+    private let maxRemoteMaskingMatchCacheCount = 2048
+
     private(set) var knownSensitiveViews: WeakViewsMap!
     var sensitiveTextInputViews: WeakViewsMap!
     var sensitiveClassViews: WeakViewsMap!
@@ -146,6 +161,27 @@ class SensitiveViewManager {
         sensitiveTextInputViews.removeAllObjects()
     }
 
+    /// Whether a dashboard masking rule covers the view, judged by its `mpIdentifier` or
+    /// `accessibilityIdentifier`. The walk visits every view on every capture, so the pattern
+    /// match runs once per distinct identifier and views without an identifier cost two reads.
+    func isMaskedByRemoteRule(_ view: UIView) -> Bool {
+        guard !enabledRemoteMaskingPatterns.isEmpty else { return false }
+        guard let rawIdentifier = view.mpIdentifier ?? view.accessibilityIdentifier,
+            !rawIdentifier.isEmpty
+        else { return false }
+        if let cached = remoteMaskingMatchCache[rawIdentifier] { return cached }
+
+        let isMatch =
+            MPIdentifier.sanitized(rawIdentifier).map { identifier in
+                enabledRemoteMaskingPatterns.contains { MPIdentifierPattern.matches($0, identifier) }
+            } ?? false
+        if remoteMaskingMatchCache.count >= maxRemoteMaskingMatchCacheCount {
+            remoteMaskingMatchCache.removeAll()
+        }
+        remoteMaskingMatchCache[rawIdentifier] = isMatch
+        return isMatch
+    }
+
     func isSensitiveView(view: UIView) -> SensitiveViewState {
         if view.mpReplaySensitive == true {
             return .sensitive
@@ -164,6 +200,11 @@ class SensitiveViewManager {
         if isTextInput(view: view) {
             sensitiveTextInputViews.insert(view)
             return .sensitiveTextInput
+        }
+
+        // A dashboard rule outranks the developer's unmask: rules only add masking
+        if isMaskedByRemoteRule(view) {
+            return .sensitive
         }
 
         // If mpReplaySensitive is false, view is manually marked as safe
@@ -219,7 +260,7 @@ class SensitiveViewManager {
     /// the masking path, which runs with wireframes off too, to serve a wireframe-only
     /// field.
     func reportedMaskDecision(for view: UIView) -> MaskDecision {
-        if view.mpReplaySensitive == true { return .mask }
+        if view.mpReplaySensitive == true || isMaskedByRemoteRule(view) { return .mask }
         if sensitiveClasses.contains(where: { view.isKind(of: $0) }) { return .mask }
         return .auto
     }

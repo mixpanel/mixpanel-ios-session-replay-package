@@ -5,6 +5,7 @@
 //  Copyright © 2026 Mixpanel. All rights reserved.
 //
 
+internal import MixpanelSwiftCommon
 import UIKit
 
 // The traversal itself. The state it threads down and the results it collects live
@@ -71,7 +72,58 @@ extension SensitiveViewManager {
             listener(debugDecisions, window as? UIWindow)
         }
 
-        return (maskDecisions, dedupedWireframes(walk.wireframes))
+        return (
+            maskDecisions,
+            attachingIdentifiers(
+                to: dedupedWireframes(walk.wireframes), regions: walk.identifiedRegions)
+        )
+    }
+
+    /// Gives each element covered by an `.mpIdentifier(_:)` marker the marker's identifier.
+    ///
+    /// SwiftUI draws the named content into views and layers that carry no identifier, so the
+    /// marker planted behind it is the only link. Elements with exactly the marker's bounds
+    /// take its identifier; when none match, the single element that overlaps the marker most
+    /// (at least 80%) does. A marker that names a container with no element of its own gives
+    /// nothing to the wireframe, but the walk still masks it when a rule matches.
+    private func attachingIdentifiers(
+        to elements: [WireframeElement], regions: [(rect: CGRect, id: String)]
+    ) -> [WireframeElement] {
+        guard !regions.isEmpty else { return elements }
+        var result = elements
+        for region in regions {
+            let regionElement = WireframeElement.from(
+                role: .text, text: nil, rect: region.rect, decision: .none)
+            let exactMatches = result.indices.filter {
+                result[$0].id == nil && result[$0].x == regionElement.x && result[$0].y == regionElement.y
+                    && result[$0].w == regionElement.w && result[$0].h == regionElement.h
+            }
+            if !exactMatches.isEmpty {
+                for index in exactMatches { result[index].id = region.id }
+                continue
+            }
+
+            let regionArea = region.rect.width * region.rect.height
+            var bestIndex: Int?
+            var bestOverlap: CGFloat = 0.8
+            for index in result.indices where result[index].id == nil {
+                let elementRect = CGRect(
+                    x: result[index].x, y: result[index].y, width: result[index].w, height: result[index].h)
+                let intersection = elementRect.intersection(region.rect)
+                guard !intersection.isNull else { continue }
+                let unionArea =
+                    regionArea + elementRect.width * elementRect.height
+                    - intersection.width * intersection.height
+                guard unionArea > 0 else { continue }
+                let overlap = intersection.width * intersection.height / unionArea
+                if overlap >= bestOverlap {
+                    bestOverlap = overlap
+                    bestIndex = index
+                }
+            }
+            if let bestIndex { result[bestIndex].id = region.id }
+        }
+        return result
     }
 
     /// Drops the empty SwiftUI text shell that overlaps a customer-declared
@@ -108,6 +160,22 @@ extension SensitiveViewManager {
     /// is identical whether or not wireframes are enabled.
     private func traverse(_ view: UIView, walk: HierarchyWalk, context: WalkContext) {
         guard view.isVisible() else { return }
+
+        // An invisible background that names the SwiftUI content in front of it. When a
+        // dashboard rule matches, the marker's rect (the content's bounds) is masked like an
+        // explicit `mpReplaySensitive(true)`. Wireframe elements pick up the identifier once
+        // the walk is done (see ``attachingIdentifiers(to:regions:)``).
+        if let marker = view as? MPIdentifierMarkerView {
+            if let rect = hashableFrame(for: marker.layer, in: walk.window) {
+                if isMaskedByRemoteRule(marker) {
+                    walk.record(.mask, at: rect, in: context)
+                }
+                if let identifier = marker.mpResolvedIdentifier {
+                    walk.recordIdentifiedRegion(rect.cgRect, id: identifier)
+                }
+            }
+            return
+        }
 
         if let wrapper = view as? MPReplayWrapper {
             resolveReplayWrapper(wrapper, walk: walk, context: context)
@@ -155,7 +223,8 @@ extension SensitiveViewManager {
                 walk.record(.textInput, at: rect, in: context)
                 walk.describe(
                     .input, text: declaredText, at: rect,
-                    decision: declaredText != nil ? .declared : .textEntry, in: context)
+                    decision: declaredText != nil ? .declared : .textEntry,
+                    id: view.mpResolvedIdentifier, in: context)
                 return
 
             case .sensitive:
@@ -166,7 +235,9 @@ extension SensitiveViewManager {
                 // safe ancestor. An explicit `mpReplaySensitive = true` nested inside
                 // still falls through to the masked handling — the developer asked for
                 // that one by name.
-                if context.insideSafeSubtree, view.mpReplaySensitive != true {
+                if context.insideSafeSubtree, view.mpReplaySensitive != true,
+                    !isMaskedByRemoteRule(view)
+                {
                     break
                 }
                 describeMaskedSubtree(view, declaredText: declaredText, walk: walk, context: context)
@@ -254,9 +325,12 @@ extension SensitiveViewManager {
         if let declaredText {
             // Emitted even for a view that maps to no role (falling back to `.text`) —
             // the developer explicitly opted this view in.
-            walk.describe(role ?? .text, text: declaredText, at: rect, decision: .declared, in: context)
+            walk.describe(
+                role ?? .text, text: declaredText, at: rect, decision: .declared,
+                id: view.mpResolvedIdentifier, in: context)
         } else if let role {
-            walk.describe(role, at: rect, decision: inheritedDecision, in: context)
+            walk.describe(
+                role, at: rect, decision: inheritedDecision, id: view.mpResolvedIdentifier, in: context)
         }
 
         guard walk.collectingWireframes else { return }
@@ -299,7 +373,9 @@ extension SensitiveViewManager {
             text = role.flatMap { wireframeClassifier.text(for: view, role: $0) }
             decision = .none
         }
-        walk.describe(role ?? .text, text: text, at: rect, decision: decision, in: context)
+        walk.describe(
+            role ?? .text, text: text, at: rect, decision: decision, id: view.mpResolvedIdentifier,
+            in: context)
 
         // A *view-type* role closes the subtree — a `UIButton`'s inner `UILabel` must not
         // re-emit. An accessibility-derived role must not, because it lands on containers:

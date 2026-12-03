@@ -56,6 +56,9 @@ struct WireframeElement: Hashable {
     var w: Int
     var h: Int
     var decision: MPMaskDecision
+    /// The identifier the app gave the view (`mpIdentifier` or `accessibilityIdentifier`), when it
+    /// has one. Lets the dashboard refer to this element in a masking rule.
+    var id: String?
 
     /// True when this element's text was authored by the customer rather than
     /// scraped from the view.
@@ -65,7 +68,8 @@ struct WireframeElement: Hashable {
         role: WireframeRole,
         text: String?,
         rect: CGRect,
-        decision: MPMaskDecision
+        decision: MPMaskDecision,
+        id: String? = nil
     ) -> WireframeElement {
         WireframeElement(
             role: role,
@@ -74,7 +78,8 @@ struct WireframeElement: Hashable {
             y: Int(rect.origin.y.rounded()),
             w: Int(rect.size.width.rounded()),
             h: Int(rect.size.height.rounded()),
-            decision: decision
+            decision: decision,
+            id: id
         )
     }
 }
