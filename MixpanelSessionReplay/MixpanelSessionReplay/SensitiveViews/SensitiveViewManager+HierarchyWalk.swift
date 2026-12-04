@@ -84,13 +84,15 @@ extension SensitiveViewManager {
     /// SwiftUI draws the named content into views and layers that carry no identifier, so the
     /// marker planted behind it is the only link. Elements with exactly the marker's bounds
     /// take its identifier; when none match, the single element that overlaps the marker most
-    /// (at least 80%) does. A marker that names a container with no element of its own gives
-    /// nothing to the wireframe, but the walk still masks it when a rule matches.
+    /// (at least 80%) does. A marker that names a container with no element of its own (a
+    /// screen root, a card, a row, a padded field) is added as a textless ``WireframeRole/group``
+    /// element instead, so the dashboard can still offer a masking rule for it.
     private func attachingIdentifiers(
         to elements: [WireframeElement], regions: [(rect: CGRect, id: String)]
     ) -> [WireframeElement] {
         guard !regions.isEmpty else { return elements }
         var result = elements
+        var groups: [WireframeElement] = []
         for region in regions {
             let regionElement = WireframeElement.from(
                 role: .text, text: nil, rect: region.rect, decision: .none)
@@ -121,9 +123,20 @@ extension SensitiveViewManager {
                     bestIndex = index
                 }
             }
-            if let bestIndex { result[bestIndex].id = region.id }
+            if let bestIndex {
+                result[bestIndex].id = region.id
+                continue
+            }
+
+            guard regionElement.w > 0, regionElement.h > 0 else { continue }
+            var group = regionElement
+            group.role = .group
+            group.id = region.id
+            // The same marker can be reached twice (a view revisited through the layer
+            // pass); one element per identifier and bounds is enough.
+            if !groups.contains(group) { groups.append(group) }
         }
-        return result
+        return result + groups
     }
 
     /// Drops the empty SwiftUI text shell that overlaps a customer-declared

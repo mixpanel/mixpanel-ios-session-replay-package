@@ -656,6 +656,25 @@ final class WireframeEmitterTests: XCTestCase {
         XCTAssertEqual(elements[1]["text"] as? String, "Cupcake")
     }
 
+    /// The identifier is what a dashboard masking rule names, so the debug output a developer
+    /// inspects must show it. It used to be dropped, which made every element look unnamed.
+    func test_debugSnapshotJson_carriesIdentifierWhenPresent() throws {
+        let json = MPWireframeDebugSnapshot(
+            timestamp: 1_700_000_000_000,
+            viewport: [393, 852],
+            elements: [
+                .init(role: "group", text: nil, bounds: [0, 0, 393, 700], maskDecision: .none, id: "screen_home"),
+                .init(role: "text", text: "Cupcake", bounds: [68, 142, 273, 19], maskDecision: .none),
+            ]
+        ).toJson()
+
+        let parsed =
+            try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        let elements = try XCTUnwrap(parsed?["elements"] as? [[String: Any]])
+        XCTAssertEqual(elements[0]["id"] as? String, "screen_home")
+        XCTAssertFalse(elements[1].keys.contains("id"), "no identifier, no key; got:\n\(json)")
+    }
+
     private func customPayload(from event: SessionEvent) -> WireframePayload {
         guard case .customData(let custom) = event.data else {
             preconditionFailure("expected customData")

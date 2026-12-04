@@ -122,7 +122,7 @@ private struct DebugSnapshotJSON: Encodable {
         let id: String?
 
         private enum CodingKeys: String, CodingKey {
-            case role, text, bounds, maskDecision
+            case role, text, bounds, maskDecision, id
         }
 
         /// Written out so a textless element emits `"text": null` rather than dropping the
@@ -138,6 +138,9 @@ private struct DebugSnapshotJSON: Encodable {
             try container.encode(text, forKey: .text)
             try container.encode(bounds, forKey: .bounds)
             try container.encode(maskDecision, forKey: .maskDecision)
+            // Only when present: the identifier is what a dashboard masking rule names, so
+            // the debug output has to show it, but most elements have none.
+            try container.encodeIfPresent(id, forKey: .id)
         }
     }
 }

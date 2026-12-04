@@ -119,7 +119,7 @@ struct WireframeClassifier {
     /// which never reaches this method when declared text is present.
     func text(for view: UIView, role: WireframeRole) -> String? {
         switch role {
-            case .input:
+            case .input, .group:
                 return nil
             case .image:
                 return accessibilityFallback(for: view)

@@ -32,6 +32,11 @@ enum WireframeRole: String, Hashable {
     case `switch`
     case radio
     case tab
+    /// A region the app named with `.mpIdentifier(_:)` that no single drawn element covers:
+    /// a screen root, a card, a row of several views, a padded field. Always textless, so it
+    /// carries nothing but bounds and the identifier, which is what lets a dashboard masking
+    /// rule be offered for it. Never produced by the classifier; only by identifier attachment.
+    case group
 
     var wireName: String { rawValue }
 }

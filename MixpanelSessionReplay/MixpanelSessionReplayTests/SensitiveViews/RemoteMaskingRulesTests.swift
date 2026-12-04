@@ -190,6 +190,49 @@ final class RemoteMaskingRulesTests: XCTestCase {
             "wireframe elements: \(result.wireframes)")
     }
 
+    func test_swiftUIMarker_attachedToAnElement_addsNoGroup() {
+        let hostWindow = hostSwiftUI(
+            Button("Continue") {}.mpIdentifier("continue_button"))
+        let result = manager.walkHierarchy(in: hostWindow, window: hostWindow)
+        XCTAssertFalse(
+            result.wireframes.contains { $0.role == .group },
+            "wireframe elements: \(result.wireframes)")
+    }
+
+    func test_swiftUIMarker_onPaddedContainer_becomesGroupElement() {
+        let hostWindow = hostSwiftUI(
+            HStack {
+                Text("Email")
+                Spacer()
+                Text("someone@example.com")
+            }
+            .padding(24)
+            .mpIdentifier("account_email"))
+        let result = manager.walkHierarchy(in: hostWindow, window: hostWindow)
+
+        let groups = result.wireframes.filter { $0.id == "account_email" }
+        XCTAssertEqual(groups.count, 1, "wireframe elements: \(result.wireframes)")
+        XCTAssertEqual(groups.first?.role, .group)
+        XCTAssertNil(groups.first?.text)
+        XCTAssertGreaterThan(groups.first?.w ?? 0, 0)
+        // The texts inside keep their own elements; the group only adds the name.
+        XCTAssertGreaterThanOrEqual(result.wireframes.filter { $0.role == .text }.count, 2)
+    }
+
+    func test_swiftUIMarker_onScreenRoot_becomesGroupElement() {
+        let hostWindow = hostSwiftUI(
+            VStack {
+                Text("Title")
+                Text("Body")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .mpIdentifier("screen_home"))
+        let result = manager.walkHierarchy(in: hostWindow, window: hostWindow)
+        let screen = result.wireframes.first { $0.id == "screen_home" }
+        XCTAssertEqual(screen?.role, .group, "wireframe elements: \(result.wireframes)")
+        XCTAssertEqual(screen?.w, 320)
+    }
+
     func test_swiftUIMarker_masksOverDeveloperUnmask() {
         manager.remoteMaskingRules = [rule("card_number")]
         let hostWindow = hostSwiftUI(
