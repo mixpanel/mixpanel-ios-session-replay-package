@@ -1,3 +1,15 @@
+## [1.6.2](https://github.com/mixpanel/mixpanel-ios-session-replay-package/tree/1.6.2) (2026-12-04)
+
+### Fixes
+
+- Fix app freeze on iOS 27.3 when a text field becomes first responder during a navigation push ([#66](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/66), backport of [#63](https://github.com/mixpanel/mixpanel-ios-session-replay-package/pull/63), reported in [mixpanel/mixpanel-swift#805](https://github.com/mixpanel/mixpanel-swift/issues/805))
+
+### Deprecations
+
+- CocoaPods support is deprecated in favor of Swift Package Manager
+
+[Full Changelog](https://github.com/mixpanel/mixpanel-ios-session-replay-package/compare/1.6.1...1.6.2)
+
 ## [1.6.1](https://github.com/mixpanel/mixpanel-ios-session-replay-package/tree/1.6.1) (2026-10-08)
 
 ### Fixes
