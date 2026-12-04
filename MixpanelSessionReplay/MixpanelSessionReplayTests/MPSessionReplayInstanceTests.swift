@@ -6,6 +6,7 @@
 //  Copyright © 2025 Mixpanel. All rights reserved.
 //
 
+import UIKit
 import XCTest
 
 @testable import MixpanelSessionReplay
@@ -77,6 +78,24 @@ class MPSessionReplayInstanceTests: BaseTests {
             newReplayId,
             "Old replay id should not be equal to new replay id, recording session should have started with a new replay id"
         )
+    }
+
+    /// Replacing `-[UIView layoutSubviews]` froze apps on iOS 27.3 when a text field took
+    /// focus during a navigation push (mixpanel-swift#805), so starting a recording must
+    /// leave it untouched.
+    func testStartRecording_DoesNotSwizzleLayoutSubviews() {
+        Swizzler.shared.unswizzle()
+        guard let layoutSubviews = class_getInstanceMethod(UIView.self, #selector(UIView.layoutSubviews)) else {
+            XCTFail("Could not get UIView.layoutSubviews")
+            return
+        }
+        let originalIMP = method_getImplementation(layoutSubviews)
+
+        startRecording()
+
+        XCTAssertTrue(MPSessionReplayInstance.isSwizzled, "startRecording should have installed its swizzles")
+        XCTAssertEqual(method_getImplementation(layoutSubviews), originalIMP)
+        Swizzler.shared.unswizzle()
     }
 
     func testAutoStartRecording() {
@@ -225,17 +244,11 @@ class MPSessionReplayInstanceTests: BaseTests {
         XCTAssertTrue(mockFlushService.stopCalled)
     }
 
-    func testMarkScreenDirty() {
-        instance.markScreenDirty()
-        XCTAssertTrue(instance.isScreenDirty())
-    }
-
     func testProcessScreeshot() {
         // Create expectation before triggering async operation
         let expectation = expectation(description: "EventService.enqueueEvent called")
         mockEventService.enqueueEventExpectation = expectation
 
-        instance.markScreenDirty()
         instance.processScreenshot(
             Data(),
             timestamp: TimestampUtils.timestamp()
@@ -245,7 +258,6 @@ class MPSessionReplayInstanceTests: BaseTests {
         wait(for: [expectation], timeout: 10.0)
 
         // Assertions now run after enqueueEvent completes
-        XCTAssertFalse(instance.isScreenDirty())
         XCTAssertTrue(mockEventService.enqueueEventCalled)
     }
 
