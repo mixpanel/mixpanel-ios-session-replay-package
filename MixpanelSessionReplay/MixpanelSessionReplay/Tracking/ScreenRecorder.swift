@@ -79,6 +79,34 @@ class ScreenRecorder {
         return vc.view?.superview ?? vc.view
     }
 
+    /// The view that draws a popover presentation as a whole: the container view's child
+    /// that holds `vc.view` (`_UIPopoverView`), or nil when `vc` isn't shown as a popover.
+    ///
+    /// A popover's chrome (its glass background, arrow and shadow) is a sibling of the
+    /// presented view, not an ancestor. Drawing `vc.view.superview` the usual way leaves
+    /// all of it out, and on iOS 26+ the content under the glass doesn't draw on its own
+    /// either: a SwiftUI `confirmationDialog` anchored to a button (shown as a popover on
+    /// iPhone from iOS 26) came out as an empty gray box on iOS 27, and without its title
+    /// and button backgrounds on iOS 26. Drawing the popover view captures it as shown.
+    func popoverChromeView(for vc: UIViewController) -> UIView? {
+        guard vc.presentationController is UIPopoverPresentationController,
+            let container = vc.presentationController?.containerView,
+            let view = vc.view
+        else { return nil }
+        return directChild(of: container, containing: view)
+    }
+
+    /// The subview of `container` that `view` sits in (`view` itself when it's a direct
+    /// child), or nil when `view` isn't inside `container`.
+    func directChild(of container: UIView, containing view: UIView) -> UIView? {
+        var view = view
+        while let parent = view.superview {
+            if parent === container { return view }
+            view = parent
+        }
+        return nil
+    }
+
     func getTopViewFor(viewController: UIViewController?, isPresented: Bool, window: UIWindow)
         -> UIView?
     {
@@ -89,6 +117,9 @@ class ScreenRecorder {
             // Use navigation controller instead of viewcontroller to capture nav bar
             return getViewFromUIViewController(vc: navController)
         } else if let vc = viewController {
+            if isPresented, let popoverView = popoverChromeView(for: vc) {
+                return popoverView
+            }
             // If the viewController isPresented (modal presentation of vc or alert)
             // or the navigation controller is not found
             return getViewFromUIViewController(vc: vc)

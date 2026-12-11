@@ -735,4 +735,49 @@ class SensitiveViewManagerTests: BaseTests {
             "Text field under a sibling unmask wrapper must still be masked")
     }
 
+    // MARK: - Zero-frame containers
+
+    /// A label under a zero-frame, non-clipping container (iOS 26+ popover content).
+    private func labelUnderZeroFrameContainer(configure: (UIView) -> Void) -> (UIWindow, UILabel) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        let container = UIView(frame: .zero)
+        let label = UILabel(frame: CGRect(x: 30, y: 40, width: 180, height: 20))
+        label.text = "Showing ActionSheet"
+        container.addSubview(label)
+        window.addSubview(container)
+        window.isHidden = false
+        configure(container)
+        return (window, label)
+    }
+
+    func testZeroFrameContainer_childrenAreStillWalked() {
+        let (window, label) = labelUnderZeroFrameContainer { _ in }
+        manager.maskAllText = true
+
+        let frames = manager.walkHierarchy(in: window, window: window).frames
+
+        XCTAssertEqual(
+            frames[HashableRect(label.frame)], .auto,
+            "Text drawn outside a zero-size, non-clipping parent must still be masked")
+    }
+
+    func testZeroFrameContainer_clippingHidesChildren() {
+        let (window, label) = labelUnderZeroFrameContainer { $0.clipsToBounds = true }
+        manager.maskAllText = true
+
+        let frames = manager.walkHierarchy(in: window, window: window).frames
+
+        XCTAssertNil(frames[HashableRect(label.frame)], "A clipping zero-size parent draws nothing")
+    }
+
+    func testZeroFrameContainer_hiddenOrTransparentHidesChildren() {
+        for configure: (UIView) -> Void in [{ $0.isHidden = true }, { $0.alpha = 0 }] {
+            let (window, label) = labelUnderZeroFrameContainer(configure: configure)
+            manager.maskAllText = true
+
+            let frames = manager.walkHierarchy(in: window, window: window).frames
+
+            XCTAssertNil(frames[HashableRect(label.frame)])
+        }
+    }
 }

@@ -128,6 +128,58 @@ class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(result, expectedView, "Should return presented view controller's view")
     }
 
+    // MARK: - Popover presentations
+
+    func testDirectChild_returnsContainerChildHoldingNestedView() {
+        let container = UIView()
+        let popover = UIView()
+        let content = UIView()
+        let presented = UIView()
+        container.addSubview(popover)
+        popover.addSubview(content)
+        content.addSubview(presented)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: presented), popover)
+    }
+
+    func testDirectChild_returnsViewItselfWhenItIsADirectChild() {
+        let container = UIView()
+        let view = UIView()
+        container.addSubview(view)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: view), view)
+    }
+
+    func testDirectChild_returnsNilWhenViewIsOutsideContainer() {
+        let container = UIView()
+        let elsewhere = UIView()
+        let view = UIView()
+        elsewhere.addSubview(view)
+
+        XCTAssertNil(recorder.directChild(of: container, containing: view))
+        XCTAssertNil(recorder.directChild(of: container, containing: container))
+    }
+
+    func testPopoverChromeView_nilWhenNotPresentedAsPopover() {
+        let viewController = UIViewController()
+        XCTAssertNil(recorder.popoverChromeView(for: viewController))
+
+        // A popover-style controller that isn't on screen has no container to search.
+        let popoverController = UIViewController()
+        popoverController.modalPresentationStyle = .popover
+        XCTAssertNil(recorder.popoverChromeView(for: popoverController))
+    }
+
+    func testGetTopViewFor_presentedNonPopoverKeepsSuperviewRule() {
+        let viewController = UIViewController()
+        let wrapper = UIView()
+        wrapper.addSubview(viewController.view)
+
+        let result = recorder.getTopViewFor(
+            viewController: viewController, isPresented: true, window: mockWindow)
+        XCTAssertIdentical(result, wrapper)
+    }
+
     func testGetTopViewFor_UsesWindowAsFallback() {
         let result = recorder.getTopViewFor(viewController: nil, isPresented: false, window: mockWindow)
         XCTAssertEqual(result, mockWindow, "Should return window as fallback if viewController is nil")

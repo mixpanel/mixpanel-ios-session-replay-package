@@ -107,7 +107,23 @@ extension SensitiveViewManager {
     /// ``HierarchyWalk`` refuses any mask write an ancestor already settled — masking
     /// is identical whether or not wireframes are enabled.
     private func traverse(_ view: UIView, walk: HierarchyWalk, context: WalkContext) {
-        guard view.isVisible() else { return }
+        guard view.isVisible() else {
+            // A zero-frame view draws nothing itself, but unless it clips, its
+            // subviews still draw at full size. iOS 26+ puts a popover's whole content
+            // (a SwiftUI `confirmationDialog`'s title, message and buttons) under one
+            // such `_UIInheritedView`; skipping the subtree shipped that text unmasked.
+            if hasDrawingChildrenDespiteZeroFrame(view) {
+                if #available(iOS 26.0, *) {
+                    for sublayer in view.layer.sublayers ?? [] {
+                        traverse(sublayer, walk: walk, context: context)
+                    }
+                }
+                for subview in view.subviews {
+                    traverse(subview, walk: walk, context: context)
+                }
+            }
+            return
+        }
 
         if let wrapper = view as? MPReplayWrapper {
             resolveReplayWrapper(wrapper, walk: walk, context: context)
@@ -190,6 +206,14 @@ extension SensitiveViewManager {
         for subview in view.subviews {
             traverse(subview, walk: walk, context: childContext)
         }
+    }
+
+    /// True for a view that `isVisible()` rejects only for its zero frame, when nothing
+    /// stops its subviews drawing outside it: no clipping and no layer mask. Hidden and
+    /// fully transparent views hide their whole subtree, so they stay skipped.
+    func hasDrawingChildrenDespiteZeroFrame(_ view: UIView) -> Bool {
+        view.frame == .zero && !view.isHidden && view.alpha > 0 && !view.clipsToBounds
+            && view.layer.mask == nil
     }
 
     /// Resolves a `.mpReplaySensitive(_:)` / `.mpWireframeText(_:)` background view.
