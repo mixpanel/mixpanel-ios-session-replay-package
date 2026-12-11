@@ -32,6 +32,20 @@ struct WireframeClassifier {
     /// Map a UIView to a wireframe role. `nil` for views we do not emit
     /// (containers, layout wrappers, MKMapView, etc.).
     func role(for view: UIView) -> WireframeRole? {
+        if let role = uiKitRole(for: view) { return role }
+        // A role the developer declared through accessibility (see below).
+        return roleFromRendering(for: view) ?? accessibilityRole(for: view)
+    }
+
+    /// Whether `view`'s role comes from its concrete UIKit type, as opposed to an
+    /// accessibility trait. Such a view is a leaf: its internals (a `UIButton`'s
+    /// `UIButtonLabel`) must not re-emit. Independent of `accessibilityTraits`, which
+    /// iOS 27 now sets on a plain `UIButton`.
+    func hasViewTypeRole(_ view: UIView) -> Bool {
+        uiKitRole(for: view) != nil
+    }
+
+    private func uiKitRole(for view: UIView) -> WireframeRole? {
         // Order matters: UIButton before UILabel (UIButton contains a UILabel
         // titleLabel; we want the button, not its inner label).
         if view is UIButton { return .button }
@@ -53,6 +67,10 @@ struct WireframeClassifier {
         {
             return .input
         }
+        return nil
+    }
+
+    private func roleFromRendering(for view: UIView) -> WireframeRole? {
         // A pre-iOS-26 SwiftUI `Image` is identified by its *backing layer* class, not
         // its view class — the same test `isImage(view:)` already makes for masking.
         // Without this the two sides disagreed: the image was masked but never
@@ -69,10 +87,10 @@ struct WireframeClassifier {
         if let reactNativeRole = ReactNativeWireframeSupport.role(for: view) {
             return reactNativeRole
         }
-        // Last: a role the developer declared through accessibility. Intent, not inference —
-        // and the only signal available for a control that is a plain view, which is what
-        // React Native's `Pressable`/`TouchableOpacity` produce.
-        return accessibilityRole(for: view)
+        // `role(for:)` falls back to a role declared through accessibility. Intent, not
+        // inference — and the only signal available for a control that is a plain view,
+        // which is what React Native's `Pressable`/`TouchableOpacity` produce.
+        return nil
     }
 
     /// Role implied by a view's accessibility traits, or `nil` if it declares none we honor.
@@ -140,7 +158,7 @@ struct WireframeClassifier {
                 //
                 // So the control ships as a textless shell with its label beside it, bounds
                 // nested inside — the same shape Android produces.
-                if accessibilityRole(for: view) != nil { return nil }
+                if !hasViewTypeRole(view), accessibilityRole(for: view) != nil { return nil }
                 return accessibilityFallback(for: view)
             case .text:
                 if let label = view as? UILabel {

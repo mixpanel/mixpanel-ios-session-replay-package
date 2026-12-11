@@ -310,7 +310,10 @@ extension SensitiveViewManager {
         // was never a leaf. A declared *container* (no role of its own) likewise does not
         // close the subtree; its children are still real content worth capturing.
         var childContext = context
-        childContext.insideWireframeLeaf = role != nil && wireframeClassifier.accessibilityRole(for: view) == nil
+        childContext.insideWireframeLeaf =
+            role != nil
+            && (wireframeClassifier.hasViewTypeRole(view)
+                || wireframeClassifier.accessibilityRole(for: view) == nil)
         return childContext
     }
 
