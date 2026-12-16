@@ -29,10 +29,11 @@ extension UIView {
     }
 
     func isVisible() -> Bool {
-        if isHidden || alpha == 0 || frame == .zero {
+        if isHidden || frame == .zero {
             return false
         }
-        return true
+        // `alpha` is the final value: a view fading out reads 0 while it is still on screen.
+        return alpha > 0 || layer.isOnScreenWhileFadingOut
     }
 }
 
@@ -90,9 +91,16 @@ extension CALayer {
     // but still represent visible content. Frame size filtering
     // happens later in getFrame(for:in:)
     func isVisible() -> Bool {
-        if !isHidden && opacity > 0 {
-            return true
+        if isHidden {
+            return false
         }
-        return false
+        return opacity > 0 || isOnScreenWhileFadingOut
+    }
+
+    /// Whether this layer, whose final opacity is 0, is still drawn because an opacity
+    /// animation is running. A mask must cover it until the fade ends.
+    var isOnScreenWhileFadingOut: Bool {
+        guard animationKeys()?.isEmpty == false else { return false }
+        return (presentation()?.opacity ?? 0) > 0
     }
 }

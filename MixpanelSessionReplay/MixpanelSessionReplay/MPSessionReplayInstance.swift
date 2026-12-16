@@ -29,6 +29,15 @@ open class MPSessionReplayInstance: MPSessionReplaying {
     /// Controls whether event triggers are evaluated (default: true)
     public internal(set) var isEventTriggersEnabled: Bool = true
 
+    /// Captures the screen once more after a tap, once it has finished animating, if the tap
+    /// changed it: a popup, sheet, toast or menu that a tap opens is otherwise only seen
+    /// half-drawn in the tap's own frames. Costs a few render-free layer walks per tap, and a
+    /// capture only when the screen changed. Default `true`; resets to `true` when the SDK is
+    /// initialized again.
+    public var isViewUpdateCaptureEnabled: Bool = true {
+        didSet { applyViewUpdateCapture() }
+    }
+
     #if !os(OSX) && !os(watchOS)
     var taskId = UIBackgroundTaskIdentifier.invalid
     #endif
@@ -47,6 +56,7 @@ open class MPSessionReplayInstance: MPSessionReplaying {
             eventService: eventService,
             wifiOnly: config.wifiOnly,
             flushInterval: config.flushInterval, serverURL: config.serverURL)
+        applyViewUpdateCapture()
 
         // Initialize debug mask overlay if enabled (DEBUG builds only)
         if let overlayColors = config.debugOptions?.overlayColors,
@@ -465,6 +475,11 @@ open class MPSessionReplayInstance: MPSessionReplaying {
         MPSessionReplaySender.shared.unregister("$mp_replay_id")
         SensitiveViewManager.shared.clearCache()
         Logger.debug(message: "Stopped recording")
+    }
+
+    private func applyViewUpdateCapture() {
+        let enabled = isViewUpdateCaptureEnabled
+        ThreadUtils.runOnMainThread { TapFollowUpCapture.shared.isEnabled = enabled }
     }
 
     func shouldRecordSessionFor(percent: Double) -> Bool {

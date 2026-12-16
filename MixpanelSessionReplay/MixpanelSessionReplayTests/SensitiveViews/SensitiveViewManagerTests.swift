@@ -736,3 +736,80 @@ class SensitiveViewManagerTests: BaseTests {
     }
 
 }
+
+// MARK: - Content fading out
+
+/// A view fading out has `alpha == 0` as soon as the animation starts, but stays on screen
+/// until it ends. Captures taken then (a tap that dismisses it, a follow-up capture) must
+/// still mask it.
+final class SensitiveViewManagerFadeOutTests: XCTestCase {
+
+    private var window: UIWindow!
+    private var field: UITextField!
+
+    override func setUp() {
+        super.setUp()
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let root = UIViewController()
+        window.rootViewController = root
+        field = UITextField(frame: CGRect(x: 20, y: 100, width: 300, height: 44))
+        field.text = "4111 1111 1111 1111"
+        root.view.addSubview(field)
+        window.makeKeyAndVisible()
+        spin(0.05)
+    }
+
+    override func tearDown() {
+        window.isHidden = true
+        window = nil
+        field = nil
+        super.tearDown()
+    }
+
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func maskedFrames() -> [HashableRect: MaskDecision] {
+        SensitiveViewManager.shared.walkHierarchy(in: window.rootViewController!.view, window: window).frames
+    }
+
+    private var fieldRect: HashableRect { HashableRect(field.convert(field.bounds, to: window)) }
+
+    func testTextFieldFadingOut_isStillMasked() {
+        UIView.animate(withDuration: 2) { self.field.alpha = 0 }
+        spin(0.1)
+        XCTAssertEqual(field.alpha, 0, "model value is already final")
+        XCTAssertGreaterThan(field.layer.presentation()?.opacity ?? 0, 0, "still on screen")
+
+        XCTAssertEqual(maskedFrames()[fieldRect], .textInput)
+    }
+
+    func testTextFieldFadedOut_isNotMasked() {
+        field.alpha = 0
+        spin(0.05)
+        XCTAssertNil(maskedFrames()[fieldRect], "nothing on screen, nothing to mask")
+    }
+
+    func testTextFieldVisible_isMasked() {
+        XCTAssertEqual(maskedFrames()[fieldRect], .textInput)
+    }
+
+    func testLayerFadingOut_isVisible() {
+        let layer = CALayer()
+        layer.frame = CGRect(x: 0, y: 0, width: 50, height: 50)
+        window.layer.addSublayer(layer)
+        spin(0.05)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = 2
+        layer.opacity = 0
+        layer.add(fade, forKey: "fade")
+        spin(0.1)
+
+        XCTAssertTrue(layer.isVisible())
+        layer.removeAllAnimations()
+        XCTAssertFalse(layer.isVisible())
+    }
+}

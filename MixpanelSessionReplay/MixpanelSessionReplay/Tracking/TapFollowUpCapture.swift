@@ -8,24 +8,51 @@
 import QuartzCore
 import UIKit
 
-/// Captures the screen once more, 1 s after a tap, if it changed since the last capture.
+/// Captures the screen once more after a tap, once it has settled, if it changed since the
+/// last capture.
 ///
 /// A tap's own frames are taken when the finger goes down and up, before anything the tap
-/// opens (a SwiftUI popup, sheet, toast or menu) has animated in (SDK-5). One second later
-/// that animation has normally finished, so the follow-up frame shows the result with masks
-/// in the right place.
+/// opens (a SwiftUI popup, sheet, toast or menu) has animated in (SDK-5).
 ///
+/// - 1 s after the tap ends, the follow-up starts checking. It captures only once the screen
+///   has **settled**: no finite Core Animation running (UIKit, system and implicit animations;
+///   repeating ones such as spinners are ignored) and the layer tree unchanged across two
+///   checks `settleInterval` apart (SwiftUI animations change layer values every frame). If
+///   the screen is still moving after `maxSettleChecks` checks (≈2 s), the follow-up is
+///   dropped rather than capture a moving screen.
 /// - A new tap cancels a pending follow-up, so rapid taps produce one follow-up, after the last.
 /// - Every capture, from any trigger, saves a fingerprint of the screen. The follow-up only
-///   captures when the current fingerprint differs, so a tap that changed nothing costs a
-///   layer walk (≈0.1-0.7 ms) instead of a render (≈7-27 ms).
+///   captures when the settled screen differs from it, so a tap that changed nothing costs a
+///   few layer walks (≈0.2 ms each) instead of a render (≈7-27 ms).
 ///
 /// Main thread only.
 final class TapFollowUpCapture {
     static let shared = TapFollowUpCapture()
 
-    /// How long after a tap ends the follow-up runs.
+    enum Outcome: Equatable {
+        case disabled
+        case noWindow
+        /// Still moving; another check is scheduled.
+        case waiting
+        /// Still moving after `maxSettleChecks`; dropped.
+        case gaveUp
+        case unchanged
+        case captured
+    }
+
+    /// Set from `MPSessionReplayInstance.isViewUpdateCaptureEnabled`. Turning it off cancels
+    /// a pending follow-up and stops fingerprinting captures.
+    var isEnabled = true {
+        didSet {
+            if !isEnabled { reset() }
+        }
+    }
+    /// How long after a tap ends the first settle check runs.
     var delay: TimeInterval = 1.0
+    /// Gap between settle checks.
+    var settleInterval: TimeInterval = 0.2
+    /// Settle checks before giving up on a screen that keeps moving (10 × 0.2 s ≈ 2 s).
+    var maxSettleChecks = 10
     /// Most layers hashed per fingerprint, front-most first. Bounds the cost on huge screens.
     var maxLayers = 3000
 
@@ -36,21 +63,25 @@ final class TapFollowUpCapture {
     private var pending: DispatchWorkItem?
     /// Fingerprint of the screen at the last capture, from any trigger.
     private(set) var lastCapturedFingerprint: UInt64?
+    /// Fingerprint from the previous settle check of the current follow-up.
+    private var previousCheck: UInt64?
+    private var checksDone = 0
 
     var isPending: Bool { pending != nil }
 
-    /// Called when a tap ends: (re)starts the follow-up timer.
+    /// Called when a tap ends: (re)starts the follow-up.
     func schedule() {
-        pending?.cancel()
-        let item = DispatchWorkItem { [weak self] in self?.fire() }
-        pending = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        guard isEnabled else { return }
+        cancelPending()
+        enqueue(after: delay)
     }
 
     /// Called when a new tap begins, and when recording stops.
     func cancelPending() {
         pending?.cancel()
         pending = nil
+        previousCheck = nil
+        checksDone = 0
     }
 
     /// Called when recording stops: forget the pending follow-up and the saved fingerprint.
@@ -64,21 +95,74 @@ final class TapFollowUpCapture {
 
     /// Saves what the screen looked like when a frame was captured.
     func noteCaptured(rootLayer: CALayer) {
+        guard isEnabled else { return }
         lastCapturedFingerprint = Self.fingerprint(of: rootLayer, maxLayers: maxLayers)
     }
 
-    /// Runs the follow-up. Returns whether a capture was requested.
+    private func enqueue(after interval: TimeInterval) {
+        let item = DispatchWorkItem { [weak self] in self?.check() }
+        pending = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: item)
+    }
+
+    /// One settle check. Captures, waits for another check, or gives up.
     @discardableResult
-    func fire() -> Bool {
+    func check() -> Outcome {
         pending = nil
-        guard let root = rootLayerProvider() else { return false }
+        guard isEnabled else { return .disabled }
+        guard let root = rootLayerProvider() else {
+            cancelPending()
+            return .noWindow
+        }
         let current = Self.fingerprint(of: root, maxLayers: maxLayers)
+        let moving = current != previousCheck || Self.hasFiniteAnimation(in: root, maxLayers: maxLayers)
+        if moving {
+            checksDone += 1
+            guard checksDone <= maxSettleChecks else {
+                Logger.debug(message: "Tap follow-up dropped: screen still animating")
+                cancelPending()
+                return .gaveUp
+            }
+            previousCheck = current
+            enqueue(after: settleInterval)
+            return .waiting
+        }
+        cancelPending()
         guard current != lastCapturedFingerprint else {
             Logger.debug(message: "Tap follow-up skipped: screen unchanged since last capture")
-            return false
+            return .unchanged
         }
         requestCapture()
-        return true
+        return .captured
+    }
+
+    // MARK: - Animation check
+
+    /// Whether a finite animation is attached anywhere under `root` (visible subtrees only).
+    /// Repeating ones (spinners, shimmer, the text caret) never end and are ignored, as are
+    /// ones kept after completion (`isRemovedOnCompletion == false`), which hold a value.
+    static func hasFiniteAnimation(in root: CALayer, maxLayers: Int) -> Bool {
+        var count = 0
+        var stack: [CALayer] = [root]
+        while count < maxLayers, let layer = stack.popLast() {
+            count += 1
+            if let keys = layer.animationKeys() {
+                for key in keys {
+                    if let animation = layer.animation(forKey: key), isFinite(animation) { return true }
+                }
+            }
+            guard !layer.isHidden, let sublayers = layer.sublayers else { continue }
+            stack.append(contentsOf: sublayers)
+        }
+        return false
+    }
+
+    static func isFinite(_ animation: CAAnimation) -> Bool {
+        guard animation.isRemovedOnCompletion else { return false }
+        let neverEnds: Float = 1e6
+        if animation.repeatCount.isInfinite || animation.repeatCount >= neverEnds { return false }
+        if animation.repeatDuration.isInfinite || animation.repeatDuration >= Double(neverEnds) { return false }
+        return !animation.duration.isInfinite
     }
 
     // MARK: - Fingerprint

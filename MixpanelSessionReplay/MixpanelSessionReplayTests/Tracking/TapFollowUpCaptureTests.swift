@@ -55,52 +55,134 @@ final class TapFollowUpCaptureTests: XCTestCase {
         return popup
     }
 
+    /// Runs settle checks until the follow-up stops waiting.
+    @discardableResult
+    private func settle() -> TapFollowUpCapture.Outcome {
+        var outcome = followUp.check()
+        while outcome == .waiting { outcome = followUp.check() }
+        return outcome
+    }
+
     // MARK: - Follow-up decision
 
     func testCapturesWhenScreenChangedSinceLastCapture() {
         followUp.noteCaptured(rootLayer: root)  // the tap's own frame
         addPopup()  // what the tap opened
-        XCTAssertTrue(followUp.fire())
+        XCTAssertEqual(followUp.check(), .waiting, "first check only samples the screen")
+        XCTAssertEqual(followUp.check(), .captured)
         XCTAssertEqual(captureRequests, 1)
     }
 
     func testSkipsWhenScreenUnchangedSinceLastCapture() {
         followUp.noteCaptured(rootLayer: root)
-        XCTAssertFalse(followUp.fire())
+        XCTAssertEqual(settle(), .unchanged)
         XCTAssertEqual(captureRequests, 0)
     }
 
     func testCapturesWhenNothingCapturedYet() {
-        XCTAssertTrue(followUp.fire())
+        XCTAssertEqual(settle(), .captured)
     }
 
     func testSecondFollowUpSkipsOnceFirstSavedTheScreen() {
         followUp.noteCaptured(rootLayer: root)
         addPopup()
-        XCTAssertTrue(followUp.fire())
-        XCTAssertFalse(followUp.fire(), "the follow-up's own capture saved the new screen")
+        XCTAssertEqual(settle(), .captured)
+        XCTAssertEqual(settle(), .unchanged, "the follow-up's own capture saved the new screen")
     }
 
     func testNoWindowDoesNothing() {
         followUp.rootLayerProvider = { nil }
-        XCTAssertFalse(followUp.fire())
+        XCTAssertEqual(followUp.check(), .noWindow)
+    }
+
+    // MARK: - Settle check
+
+    func testWaitsWhileScreenKeepsChanging() {
+        followUp.noteCaptured(rootLayer: root)
+        let popup = addPopup()
+        for step in 1...4 {
+            XCTAssertEqual(followUp.check(), .waiting, "step \(step)")
+            popup.position.y -= 10  // a SwiftUI animation moves the layer every frame
+        }
+        XCTAssertEqual(followUp.check(), .waiting, "changed since the last check")
+        XCTAssertEqual(followUp.check(), .captured, "unchanged across two checks")
+        XCTAssertEqual(captureRequests, 1)
+    }
+
+    func testWaitsForFiniteCoreAnimationToEnd() {
+        followUp.noteCaptured(rootLayer: root)
+        let popup = addPopup()
+        let slide = CABasicAnimation(keyPath: "position.y")
+        slide.duration = 0.3
+        popup.add(slide, forKey: "slide")
+
+        XCTAssertEqual(followUp.check(), .waiting)
+        XCTAssertEqual(followUp.check(), .waiting, "tree unchanged, but a UIKit animation is running")
+        popup.removeAnimation(forKey: "slide")
+        XCTAssertEqual(followUp.check(), .captured)
+    }
+
+    func testRepeatingAnimationDoesNotBlock() {
+        let spinner = CALayer()
+        let spin = CABasicAnimation(keyPath: "transform.rotation")
+        spin.duration = 1
+        spin.repeatCount = .infinity
+        spinner.add(spin, forKey: "spin")
+        root.addSublayer(spinner)
+        followUp.noteCaptured(rootLayer: root)
+        addPopup()
+        XCTAssertEqual(settle(), .captured)
+    }
+
+    func testGivesUpWithoutCapturingWhenScreenNeverSettles() {
+        followUp.maxSettleChecks = 3
+        let popup = addPopup()
+        var outcomes: [TapFollowUpCapture.Outcome] = []
+        for _ in 0..<4 {
+            popup.position.x += 1
+            outcomes.append(followUp.check())
+        }
+        XCTAssertEqual(outcomes, [.waiting, .waiting, .waiting, .gaveUp])
+        XCTAssertEqual(captureRequests, 0, "never captures a moving screen")
+        XCTAssertFalse(followUp.isPending)
+    }
+
+    func testIsFiniteAnimation() {
+        let finite = CABasicAnimation(keyPath: "opacity")
+        finite.duration = 0.3
+        XCTAssertTrue(TapFollowUpCapture.isFinite(finite))
+
+        let repeating = CABasicAnimation(keyPath: "opacity")
+        repeating.repeatCount = .greatestFiniteMagnitude
+        XCTAssertFalse(TapFollowUpCapture.isFinite(repeating))
+
+        let held = CABasicAnimation(keyPath: "opacity")
+        held.isRemovedOnCompletion = false
+        XCTAssertFalse(TapFollowUpCapture.isFinite(held))
     }
 
     // MARK: - Timing and debounce
 
-    func testFiresAfterDelay() {
+    private func useShortTimings() {
+        followUp.delay = 0.1
+        followUp.settleInterval = 0.05
+    }
+
+    func testCapturesAfterDelayPlusOneSettleCheck() {
+        useShortTimings()
         followUp.noteCaptured(rootLayer: root)
         followUp.schedule()
         addPopup()
         XCTAssertTrue(followUp.isPending)
-        spin(0.05)
+        spin(0.07)
         XCTAssertEqual(captureRequests, 0, "not before the delay")
-        spin(0.15)
+        spin(0.3)
         XCTAssertEqual(captureRequests, 1)
         XCTAssertFalse(followUp.isPending)
     }
 
     func testNewTapRestartsTheDelay() {
+        useShortTimings()
         followUp.noteCaptured(rootLayer: root)
         addPopup()
         followUp.schedule()
@@ -108,26 +190,63 @@ final class TapFollowUpCaptureTests: XCTestCase {
         followUp.schedule()  // second tap inside the window
         spin(0.06)
         XCTAssertEqual(captureRequests, 0, "first follow-up was cancelled")
-        spin(0.1)
+        spin(0.3)
         XCTAssertEqual(captureRequests, 1, "only one follow-up, after the last tap")
     }
 
     func testTouchDownCancelsPendingFollowUp() {
+        useShortTimings()
         followUp.noteCaptured(rootLayer: root)
         addPopup()
         followUp.schedule()
         followUp.cancelPending()  // next tap's touch began
+        spin(0.3)
+        XCTAssertEqual(captureRequests, 0)
+    }
+
+    func testTouchDownCancelsFollowUpWaitingToSettle() {
+        useShortTimings()
+        followUp.noteCaptured(rootLayer: root)
+        addPopup()
+        XCTAssertEqual(followUp.check(), .waiting)
+        XCTAssertTrue(followUp.isPending)
+        followUp.cancelPending()
         spin(0.2)
         XCTAssertEqual(captureRequests, 0)
     }
 
     func testResetCancelsAndForgetsLastScreen() {
+        useShortTimings()
         followUp.noteCaptured(rootLayer: root)
         followUp.schedule()
         followUp.reset()
-        spin(0.2)
+        spin(0.3)
         XCTAssertEqual(captureRequests, 0)
         XCTAssertNil(followUp.lastCapturedFingerprint)
+    }
+
+    // MARK: - Enable / disable
+
+    func testDisabledDoesNothing() {
+        useShortTimings()
+        followUp.isEnabled = false
+        followUp.noteCaptured(rootLayer: root)
+        XCTAssertNil(followUp.lastCapturedFingerprint, "no fingerprinting while disabled")
+        followUp.schedule()
+        XCTAssertFalse(followUp.isPending)
+        XCTAssertEqual(followUp.check(), .disabled)
+        spin(0.3)
+        XCTAssertEqual(captureRequests, 0)
+    }
+
+    func testDisablingCancelsPendingFollowUp() {
+        useShortTimings()
+        addPopup()
+        followUp.schedule()
+        followUp.isEnabled = false
+        XCTAssertFalse(followUp.isPending)
+        spin(0.3)
+        XCTAssertEqual(captureRequests, 0)
     }
 
     // MARK: - Fingerprint
@@ -232,5 +351,26 @@ final class TapFollowUpCaptureTests: XCTestCase {
         let median = samples[samples.count / 2]
         print(String(format: "[TapFollowUpCapture] fingerprint, 1000 layers: %.3f ms median", median))
         XCTAssertLessThan(median, 4.0)
+    }
+}
+
+/// The public switch on the replay instance drives the shared follow-up capture.
+final class ViewUpdateCaptureSettingTests: BaseTests {
+
+    override func tearDownWithError() throws {
+        instance.isViewUpdateCaptureEnabled = true
+        try super.tearDownWithError()
+    }
+
+    func testEnabledByDefault() {
+        XCTAssertTrue(instance.isViewUpdateCaptureEnabled)
+        XCTAssertTrue(TapFollowUpCapture.shared.isEnabled)
+    }
+
+    func testSettingTurnsFollowUpCaptureOffAndOn() {
+        instance.isViewUpdateCaptureEnabled = false
+        XCTAssertFalse(TapFollowUpCapture.shared.isEnabled)
+        instance.isViewUpdateCaptureEnabled = true
+        XCTAssertTrue(TapFollowUpCapture.shared.isEnabled)
     }
 }
