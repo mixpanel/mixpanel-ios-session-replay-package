@@ -387,7 +387,9 @@ private final class FollowUpLogRecorder: Logging {
     private var lines: [String] = []
 
     func addMessage(message: LogMessage) {
-        guard message.text.hasPrefix("Tap follow-up") else { return }
+        guard message.text.hasPrefix("Tap follow-up") || message.text.hasPrefix("View update capture") else {
+            return
+        }
         lock.withLock { lines.append(message.text) }
     }
 
@@ -408,6 +410,7 @@ final class TapFollowUpCaptureLogTests: XCTestCase {
     override func setUp() {
         super.setUp()
         Logger.enableLevel(.debug)
+        Logger.enableLevel(.info)
         root = CALayer()
         followUp = TapFollowUpCapture()
         followUp.delay = 0.1
@@ -445,7 +448,8 @@ final class TapFollowUpCaptureLogTests: XCTestCase {
     func testLogsCancelWhenSettingTurnedOff() {
         followUp.schedule()
         followUp.isEnabled = false
-        XCTAssertEqual(logs.take(), ["Tap follow-up cancelled: view update capture was disabled"])
+        XCTAssertEqual(
+            logs.take(), ["View update capture disabled", "Tap follow-up cancelled: view update capture was disabled"])
     }
 
     func testLogsCapture() {
@@ -456,12 +460,14 @@ final class TapFollowUpCaptureLogTests: XCTestCase {
         XCTAssertEqual(logs.take(), ["Tap follow-up capturing: screen changed and settled after 2 checks"])
     }
 
-    func testLogsSkipWhenSettingIsOff() {
+    func testLogsSettingOnceWhenItChangesNotOnEveryTap() {
         followUp.isEnabled = false
-        _ = logs.take()
-        followUp.schedule()
-        followUp.check()
-        let skipped = "Tap follow-up skipped: view update capture is disabled"
-        XCTAssertEqual(logs.take(), [skipped, skipped])
+        followUp.isEnabled = false  // same value: no second entry
+        for _ in 0..<3 {
+            followUp.schedule()
+            followUp.check()
+        }
+        followUp.isEnabled = true
+        XCTAssertEqual(logs.take(), ["View update capture disabled", "View update capture enabled"])
     }
 }

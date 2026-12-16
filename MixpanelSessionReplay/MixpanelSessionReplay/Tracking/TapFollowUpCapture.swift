@@ -44,6 +44,9 @@ final class TapFollowUpCapture {
     /// a pending follow-up and stops fingerprinting captures.
     var isEnabled = true {
         didSet {
+            // Logged once per change, not on every tap the setting blocks.
+            guard isEnabled != oldValue else { return }
+            Logger.info(message: "View update capture \(isEnabled ? "enabled" : "disabled")")
             if !isEnabled { reset(reason: "view update capture was disabled") }
         }
     }
@@ -71,10 +74,7 @@ final class TapFollowUpCapture {
 
     /// Called when a tap ends: (re)starts the follow-up.
     func schedule() {
-        guard isEnabled else {
-            Logger.debug(message: "Tap follow-up skipped: view update capture is disabled")
-            return
-        }
+        guard isEnabled else { return }
         cancelPending(reason: "a newer tap ended")
         enqueue(after: delay)
     }
@@ -121,7 +121,6 @@ final class TapFollowUpCapture {
     func check() -> Outcome {
         pending = nil
         guard isEnabled else {
-            Logger.debug(message: "Tap follow-up skipped: view update capture is disabled")
             clearPending()
             return .disabled
         }
