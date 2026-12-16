@@ -107,23 +107,13 @@ extension SensitiveViewManager {
     /// ``HierarchyWalk`` refuses any mask write an ancestor already settled — masking
     /// is identical whether or not wireframes are enabled.
     private func traverse(_ view: UIView, walk: HierarchyWalk, context: WalkContext) {
-        guard view.isVisible() else {
-            // A zero-frame view draws nothing itself, but unless it clips, its
-            // subviews still draw at full size. iOS 26+ puts a popover's whole content
-            // (a SwiftUI `confirmationDialog`'s title, message and buttons) under one
-            // such `_UIInheritedView`; skipping the subtree shipped that text unmasked.
-            if hasDrawingChildrenDespiteZeroFrame(view) {
-                if #available(iOS 26.0, *) {
-                    for sublayer in view.layer.sublayers ?? [] {
-                        traverse(sublayer, walk: walk, context: context)
-                    }
-                }
-                for subview in view.subviews {
-                    traverse(subview, walk: walk, context: context)
-                }
-            }
-            return
-        }
+        // A zero-frame view draws nothing itself, but unless it clips, its subviews still
+        // draw at full size: iOS 26+ puts a popover's whole content (a SwiftUI
+        // `confirmationDialog`'s title, message and buttons) under one such
+        // `_UIInheritedView`. It goes through the normal path below; with no rect of its
+        // own, nothing is recorded for it, but its sensitive or safe state still reaches
+        // its descendants.
+        guard view.isVisible() || hasDrawingChildrenDespiteZeroFrame(view) else { return }
 
         if let wrapper = view as? MPReplayWrapper {
             resolveReplayWrapper(wrapper, walk: walk, context: context)
@@ -283,9 +273,11 @@ extension SensitiveViewManager {
             walk.describe(role, at: rect, decision: inheritedDecision, in: context)
         }
 
-        guard walk.collectingWireframes else { return }
+        // A view with no rect of its own (zero frame) covers nothing, so its children are
+        // still walked, and still masked individually.
+        guard walk.collectingWireframes || rect == nil else { return }
         var childContext = context
-        childContext.insideMaskedSubtree = true
+        childContext.insideMaskedSubtree = rect != nil
         childContext.maskedAncestorDecision = inheritedDecision
         childContext.insideWireframeLeaf = context.insideWireframeLeaf || role != nil
         for subview in view.subviews {

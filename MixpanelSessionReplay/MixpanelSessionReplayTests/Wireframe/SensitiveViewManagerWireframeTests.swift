@@ -745,6 +745,37 @@ final class SensitiveViewManagerWireframeTests: XCTestCase {
             "the scraped value it labels must not be")
     }
 
+    // MARK: - Zero-frame containers
+
+    private func labelUnderZeroFrameContainer(
+        text: String, configure: (UIView) -> Void
+    ) -> UIView {
+        let root = UIView(frame: window.bounds)
+        let container = UIView(frame: .zero)
+        let label = UILabel(frame: CGRect(x: 30, y: 40, width: 180, height: 20))
+        label.text = text
+        container.addSubview(label)
+        root.addSubview(container)
+        window.addSubview(root)
+        configure(container)
+        return root
+    }
+
+    func test_zeroFrameSensitiveContainer_childTextIsNotScraped() {
+        let root = labelUnderZeroFrameContainer(text: "SECRET-4242") { $0.mpReplaySensitive = true }
+
+        let elements = processed(root)
+        XCTAssertFalse(elements.contains { $0.text == "SECRET-4242" })
+        XCTAssertTrue(elements.contains { $0.role == .text && $0.decision == .explicit })
+    }
+
+    func test_zeroFrameUnmaskedContainer_childTextIsScraped() {
+        manager.maskAllText = true
+        let root = labelUnderZeroFrameContainer(text: "Visible") { $0.mpReplaySensitive = false }
+
+        XCTAssertTrue(processed(root).contains { $0.text == "Visible" })
+    }
+
     // MARK: - The mask set is untouched by wireframe collection
 
     /// `mask > unmask > mpReplaySensitive(true)` must record only the enclosing mask.
