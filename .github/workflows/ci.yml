@@ -37,7 +37,7 @@ jobs:
           - { platform: iOS, os: '26.2', xcode: '26',   runner: macos-26, destination: 'name=iPhone 17,OS=26.2' }
           - { platform: iOS, os: '18.0', xcode: '26',   runner: macos-26, destination: 'name=iPhone 16,OS=18.0' }
           # Xcode 27
-          - { platform: iOS, os: '27.0', xcode: '27.0', runner: xcode-27, destination: 'name=iPhone 17,OS=27.0' }
+          - { platform: iOS, os: '27.2', xcode: '27.2', runner: xcode-27, destination: 'name=iPhone 17,OS=27.2' }
     name: ${{ matrix.platform }} ${{ matrix.os }} (Xcode ${{ matrix.xcode }})
     steps:
     - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
