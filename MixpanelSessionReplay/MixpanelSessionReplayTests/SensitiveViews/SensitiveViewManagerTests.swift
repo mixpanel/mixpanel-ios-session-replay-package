@@ -735,4 +735,57 @@ class SensitiveViewManagerTests: BaseTests {
             "Text field under a sibling unmask wrapper must still be masked")
     }
 
+    // MARK: - Several roots in one walk
+
+    /// The iOS 27 popover shape: the presented content sits under a zero-frame view
+    /// inside the popover chrome, so a walk from the chrome alone never reaches it.
+    private func contentUnderZeroFrame() -> (window: UIWindow, root: UIView, content: UIView, label: UILabel) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        let root = UIView(frame: CGRect(x: 80, y: 250, width: 240, height: 220))
+        let zero = UIView(frame: .zero)
+        let content = UIView(frame: CGRect(x: 0, y: 0, width: 240, height: 208))
+        let label = UILabel(frame: CGRect(x: 20, y: 20, width: 180, height: 20))
+        label.text = "Showing ActionSheet"
+        content.addSubview(label)
+        zero.addSubview(content)
+        root.addSubview(zero)
+        window.addSubview(root)
+        window.isHidden = false
+        return (window, root, content, label)
+    }
+
+    func testWalkHierarchy_secondRootMasksContentUnderZeroFrameView() {
+        let (window, root, content, label) = contentUnderZeroFrame()
+        manager.maskAllText = true
+        let labelRect = HashableRect(label.convert(label.bounds, to: window))
+
+        XCTAssertNil(
+            manager.walkHierarchy(in: root, window: window).frames[labelRect],
+            "Premise: the walk from the chrome alone skips the zero-frame view")
+        XCTAssertEqual(manager.walkHierarchy(in: [root, content], window: window).frames[labelRect], .auto)
+    }
+
+    func testWalkHierarchy_unmaskInOneRootOverridesAutoMaskFromAnother() {
+        let (window, root, content, label) = contentUnderZeroFrame()
+        manager.maskAllText = true
+        let safe = UIView(frame: root.bounds)
+        safe.mpReplaySensitive = false
+        root.insertSubview(safe, at: 0)
+        let labelRect = HashableRect(label.convert(label.bounds, to: window))
+
+        XCTAssertNil(
+            manager.walkHierarchy(in: [root, content], window: window).frames[labelRect],
+            "Both roots share one walk, so the unmask sweep covers the second root too")
+    }
+
+    func testWalkHierarchy_explicitMaskInSecondRootSurvivesUnmask() {
+        let (window, root, content, label) = contentUnderZeroFrame()
+        let safe = UIView(frame: root.bounds)
+        safe.mpReplaySensitive = false
+        root.insertSubview(safe, at: 0)
+        label.mpReplaySensitive = true
+        let labelRect = HashableRect(label.convert(label.bounds, to: window))
+
+        XCTAssertEqual(manager.walkHierarchy(in: [root, content], window: window).frames[labelRect], .mask)
+    }
 }

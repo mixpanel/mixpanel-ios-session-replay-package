@@ -128,6 +128,121 @@ class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(result, expectedView, "Should return presented view controller's view")
     }
 
+    // MARK: - Popover presentations
+
+    func testDirectChild_returnsContainerChildHoldingNestedView() {
+        let container = UIView()
+        let popover = UIView()
+        let content = UIView()
+        let presented = UIView()
+        container.addSubview(popover)
+        popover.addSubview(content)
+        content.addSubview(presented)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: presented), popover)
+    }
+
+    func testDirectChild_returnsViewItselfWhenItIsADirectChild() {
+        let container = UIView()
+        let view = UIView()
+        container.addSubview(view)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: view), view)
+    }
+
+    func testDirectChild_returnsNilWhenViewIsOutsideContainer() {
+        let container = UIView()
+        let elsewhere = UIView()
+        let view = UIView()
+        elsewhere.addSubview(view)
+
+        XCTAssertNil(recorder.directChild(of: container, containing: view))
+        XCTAssertNil(recorder.directChild(of: container, containing: container))
+    }
+
+    func testPopoverChromeView_nilWhenNotPresentedAsPopover() {
+        let viewController = UIViewController()
+        XCTAssertNil(recorder.popoverChromeView(for: viewController))
+
+        // A popover-style controller that isn't on screen has no container to search.
+        let popoverController = UIViewController()
+        popoverController.modalPresentationStyle = .popover
+        XCTAssertNil(recorder.popoverChromeView(for: popoverController))
+    }
+
+    func testGetTopViewFor_presentedNonPopoverKeepsSuperviewRule() {
+        let viewController = UIViewController()
+        let wrapper = UIView()
+        wrapper.addSubview(viewController.view)
+
+        let result = recorder.getTopViewFor(
+            viewController: viewController, isPresented: true, window: mockWindow)
+        XCTAssertIdentical(result, wrapper)
+    }
+
+    // MARK: - unreachedContent
+
+    /// `root › wrapper › zero › content`, the iOS 27 popover shape, with `zero` at
+    /// `.zero` and `configure` applied to it.
+    private func contentBehindZeroFrame(configure: (UIView) -> Void = { _ in })
+        -> (root: UIView, zero: UIView, content: UIView)
+    {
+        let root = UIView(frame: CGRect(x: 80, y: 250, width: 240, height: 220))
+        let wrapper = UIView(frame: root.bounds)
+        let zero = UIView(frame: .zero)
+        let content = UIView(frame: CGRect(x: 0, y: 0, width: 240, height: 208))
+        zero.addSubview(content)
+        wrapper.addSubview(zero)
+        root.addSubview(wrapper)
+        configure(zero)
+        return (root, zero, content)
+    }
+
+    func testUnreachedContent_returnsContentBehindNonClippingZeroFrameAncestor() {
+        let (root, _, content) = contentBehindZeroFrame()
+        XCTAssertIdentical(recorder.unreachedContent(content, under: root), content)
+    }
+
+    func testUnreachedContent_nilWhenTheWalkAlreadyReachesIt() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 240, height: 220))
+        let wrapper = UIView(frame: root.bounds)
+        let content = UIView(frame: root.bounds)
+        wrapper.addSubview(content)
+        root.addSubview(wrapper)
+
+        XCTAssertNil(recorder.unreachedContent(content, under: root), "No ancestor is skipped: no second walk")
+    }
+
+    func testUnreachedContent_nilWhenAnAncestorHidesIt() {
+        let cases: [(String, (UIView) -> Void)] = [
+            ("clipping zero frame", { $0.clipsToBounds = true }),
+            ("hidden", { $0.isHidden = true }),
+            ("alpha 0", { $0.alpha = 0 }),
+        ]
+        for (name, configure) in cases {
+            let (root, _, content) = contentBehindZeroFrame(configure: configure)
+            XCTAssertNil(recorder.unreachedContent(content, under: root), name)
+        }
+    }
+
+    func testUnreachedContent_nilWhenContentIsNotUnderRootOrIsRoot() {
+        let (root, _, content) = contentBehindZeroFrame()
+        let elsewhere = UIView(frame: root.frame)
+
+        XCTAssertNil(recorder.unreachedContent(content, under: elsewhere))
+        XCTAssertNil(recorder.unreachedContent(root, under: root))
+        XCTAssertNil(recorder.unreachedContent(nil, under: root))
+
+        content.isHidden = true
+        XCTAssertNil(recorder.unreachedContent(content, under: root), "Hidden content isn't drawn")
+    }
+
+    func testWalkRoots_notPresented_isJustTheRoot() {
+        let root = UIView()
+        mockWindow.rootViewController = UIViewController()
+        XCTAssertEqual(recorder.walkRoots(for: root, in: mockWindow), [root])
+    }
+
     func testGetTopViewFor_UsesWindowAsFallback() {
         let result = recorder.getTopViewFor(viewController: nil, isPresented: false, window: mockWindow)
         XCTAssertEqual(result, mockWindow, "Should return window as fallback if viewController is nil")

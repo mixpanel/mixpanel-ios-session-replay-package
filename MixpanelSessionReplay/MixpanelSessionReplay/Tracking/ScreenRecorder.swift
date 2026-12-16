@@ -79,6 +79,69 @@ class ScreenRecorder {
         return vc.view?.superview ?? vc.view
     }
 
+    /// The view that draws a popover presentation as a whole: the container view's child
+    /// that holds `vc.view` (`_UIPopoverView`), or nil when `vc` isn't shown as a popover.
+    ///
+    /// A popover's chrome (its glass background, arrow and shadow) is a sibling of the
+    /// presented view, not an ancestor. Drawing `vc.view.superview` the usual way leaves
+    /// all of it out, and on iOS 26+ the content under the glass doesn't draw on its own
+    /// either: a SwiftUI `confirmationDialog` anchored to a button (shown as a popover on
+    /// iPhone from iOS 26) came out as an empty gray box on iOS 27, and without its title
+    /// and button backgrounds on iOS 26. Drawing the popover view captures it as shown.
+    func popoverChromeView(for vc: UIViewController) -> UIView? {
+        guard vc.presentationController is UIPopoverPresentationController,
+            let container = vc.presentationController?.containerView,
+            let view = vc.view
+        else { return nil }
+        return directChild(of: container, containing: view)
+    }
+
+    /// The subview of `container` that `view` sits in (`view` itself when it's a direct
+    /// child), or nil when `view` isn't inside `container`.
+    func directChild(of container: UIView, containing view: UIView) -> UIView? {
+        var view = view
+        while let parent = view.superview {
+            if parent === container { return view }
+            view = parent
+        }
+        return nil
+    }
+
+    /// The roots the masking walk starts from for a frame drawn from `root`: `root`, plus
+    /// the presented view controller's view when the walk from `root` would never reach it.
+    ///
+    /// On iOS 27 a popover's content sits inside its glass chrome, under a zero-frame view
+    /// that doesn't clip. Its subviews still draw, but the walk skips zero-frame views, so
+    /// once the whole popover is captured its text would ship unmasked. Walking the
+    /// presented view directly covers it without changing how any other view is walked.
+    func walkRoots(for root: UIView, in window: UIWindow) -> [UIView] {
+        let visible = ViewUtils.getVisibleViewController(window.rootViewController)
+        guard visible.isPresented,
+            let content = unreachedContent(visible.viewController?.view, under: root)
+        else { return [root] }
+        return [root, content]
+    }
+
+    /// `content` when it draws inside `root` but an ancestor in between stops the walk
+    /// because its frame is zero; nil when the walk already reaches it or it isn't drawn.
+    /// Mirrors `UIView.isVisible()`: hidden and transparent ancestors hide their subtree,
+    /// and a zero-frame one hides it only when it clips.
+    func unreachedContent(_ content: UIView?, under root: UIView) -> UIView? {
+        guard let content, content !== root, content.isVisible() else { return nil }
+        var blockedByZeroFrame = false
+        var ancestor = content.superview
+        while let view = ancestor, view !== root {
+            if view.isHidden || view.alpha == 0 { return nil }
+            if view.frame == .zero {
+                if view.clipsToBounds { return nil }
+                blockedByZeroFrame = true
+            }
+            ancestor = view.superview
+        }
+        guard ancestor === root, blockedByZeroFrame else { return nil }
+        return content
+    }
+
     func getTopViewFor(viewController: UIViewController?, isPresented: Bool, window: UIWindow)
         -> UIView?
     {
@@ -89,6 +152,9 @@ class ScreenRecorder {
             // Use navigation controller instead of viewcontroller to capture nav bar
             return getViewFromUIViewController(vc: navController)
         } else if let vc = viewController {
+            if isPresented, let popoverView = popoverChromeView(for: vc) {
+                return popoverView
+            }
             // If the viewController isPresented (modal presentation of vc or alert)
             // or the navigation controller is not found
             return getViewFromUIViewController(vc: vc)
@@ -193,7 +259,8 @@ class ScreenRecorder {
                 context.cgContext.fill(viewBounds)
             }
 
-            let (frames, elements) = SensitiveViewManager.shared.walkHierarchy(in: view, window: window)
+            let (frames, elements) = SensitiveViewManager.shared.walkHierarchy(
+                in: walkRoots(for: view, in: window), window: window)
             sensitiveFrames = frames
             wireframes = elements
 
