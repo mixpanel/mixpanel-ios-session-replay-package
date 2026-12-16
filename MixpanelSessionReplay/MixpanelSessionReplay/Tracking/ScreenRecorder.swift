@@ -89,11 +89,25 @@ class ScreenRecorder {
     /// iPhone from iOS 26) came out as an empty gray box on iOS 27, and without its title
     /// and button backgrounds on iOS 26. Drawing the popover view captures it as shown.
     func popoverChromeView(for vc: UIViewController) -> UIView? {
-        guard vc.presentationController is UIPopoverPresentationController,
-            let container = vc.presentationController?.containerView,
-            let view = vc.view
+        let presented = presentedController(containing: vc)
+        guard presented.presentationController is UIPopoverPresentationController,
+            let container = presented.presentationController?.containerView,
+            let view = presented.view
         else { return nil }
         return directChild(of: container, containing: view)
+    }
+
+    /// The controller UIKit presented to show `vc`: `vc` itself, or the container it's a
+    /// child of, such as a navigation controller presented as a popover. A presented
+    /// controller is never a child, so it's the top of `vc`'s parent chain.
+    ///
+    /// Use this, not `vc`, to read the presentation. A child that wasn't presented itself
+    /// gets a new, unrelated presentation controller when asked for one, which hid a
+    /// popover holding a navigation controller.
+    func presentedController(containing vc: UIViewController) -> UIViewController {
+        var presented = vc
+        while let parent = presented.parent { presented = parent }
+        return presented
     }
 
     /// The subview of `container` that `view` sits in (`view` itself when it's a direct
@@ -116,8 +130,11 @@ class ScreenRecorder {
     /// presented view directly covers it without changing how any other view is walked.
     func walkRoots(for root: UIView, in window: UIWindow) -> [UIView] {
         let visible = ViewUtils.getVisibleViewController(window.rootViewController)
+        // Walk the whole presented controller, so a presented navigation controller's
+        // bar is covered along with its visible child.
         guard visible.isPresented,
-            let content = unreachedContent(visible.viewController?.view, under: root)
+            let content = unreachedContent(
+                visible.viewController.map(presentedController(containing:))?.view, under: root)
         else { return [root] }
         return [root, content]
     }

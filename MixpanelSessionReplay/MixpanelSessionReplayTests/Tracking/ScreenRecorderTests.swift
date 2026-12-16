@@ -170,6 +170,61 @@ class ScreenRecorderTests: XCTestCase {
         XCTAssertNil(recorder.popoverChromeView(for: popoverController))
     }
 
+    func testPresentedController_isTheTopOfTheParentChain() {
+        let child = UIViewController()
+        let navController = UINavigationController(rootViewController: child)
+        let standalone = UIViewController()
+
+        XCTAssertIdentical(recorder.presentedController(containing: child), navController)
+        XCTAssertIdentical(recorder.presentedController(containing: navController), navController)
+        XCTAssertIdentical(recorder.presentedController(containing: standalone), standalone)
+    }
+
+    /// A navigation controller shown as a popover: `container › popover › navController.view`.
+    /// The test host can't present a real popover, so the navigation controller reports a
+    /// stub popover presentation whose container view is `container`.
+    private func navigationControllerInPopover()
+        -> (child: UIViewController, navController: UINavigationController, popover: UIView)
+    {
+        let child = UIViewController()
+        let navController = PopoverPresentedNavigationController(rootViewController: child)
+        let container = UIView(frame: mockWindow.bounds)
+        let popover = UIView(frame: CGRect(x: 40, y: 200, width: 300, height: 260))
+        container.addSubview(popover)
+        popover.addSubview(navController.view)
+        let presentation = StubPopoverPresentationController(
+            presentedViewController: navController, presenting: nil)
+        presentation.stubContainerView = container
+        navController.stubPresentationController = presentation
+        return (child, navController, popover)
+    }
+
+    func testPopoverChromeView_navigationControllerPopover_foundFromItsVisibleChild() {
+        let (child, _, popover) = navigationControllerInPopover()
+
+        // The visible child wasn't presented itself; the popover belongs to its parent.
+        XCTAssertIdentical(recorder.popoverChromeView(for: child), popover)
+        XCTAssertIdentical(
+            recorder.getTopViewFor(viewController: child, isPresented: true, window: mockWindow), popover)
+    }
+
+    func testWalkRoots_navigationControllerPopover_secondRootIsTheWholeNavigationController() {
+        let (_, navController, popover) = navigationControllerInPopover()
+        // iOS 27 shape: the presented view sits under a zero-frame view that doesn't clip.
+        let zero = UIView(frame: .zero)
+        navController.view.removeFromSuperview()
+        zero.addSubview(navController.view)
+        popover.addSubview(zero)
+        navController.view.frame = popover.bounds
+        let presenter = PresentingViewController()
+        presenter.stubPresentedViewController = navController
+        mockWindow.rootViewController = presenter
+
+        // The navigation bar is a sibling of the child's view, so walking only the child
+        // would leave the bar's title out.
+        XCTAssertEqual(recorder.walkRoots(for: popover, in: mockWindow), [popover, navController.view])
+    }
+
     func testGetTopViewFor_presentedNonPopoverKeepsSuperviewRule() {
         let viewController = UIViewController()
         let wrapper = UIView()
@@ -443,4 +498,23 @@ private final class CapturingCustomEventSubscriber: EventListener {
     func receivedTouchEvent(_ rawEvent: RawTouchEvent) {}
     func receivedScreenshotEvent(_ rawEvent: RawScreenshotEvent) {}
     func receivedCustomEvent(_ event: SessionEvent) { onCustom(event) }
+}
+
+/// A popover presentation whose container view the test sets, since the test host can't
+/// present one for real.
+private final class StubPopoverPresentationController: UIPopoverPresentationController {
+    var stubContainerView: UIView?
+    override var containerView: UIView? { stubContainerView }
+}
+
+/// A navigation controller that reports the presentation the test gives it.
+private final class PopoverPresentedNavigationController: UINavigationController {
+    var stubPresentationController: UIPresentationController?
+    override var presentationController: UIPresentationController? { stubPresentationController }
+}
+
+/// A root controller that reports the presented controller the test gives it.
+private final class PresentingViewController: UIViewController {
+    var stubPresentedViewController: UIViewController?
+    override var presentedViewController: UIViewController? { stubPresentedViewController }
 }
