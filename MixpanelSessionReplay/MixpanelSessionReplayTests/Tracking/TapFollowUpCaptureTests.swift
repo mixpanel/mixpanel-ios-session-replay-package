@@ -374,3 +374,94 @@ final class ViewUpdateCaptureSettingTests: BaseTests {
         XCTAssertTrue(TapFollowUpCapture.shared.isEnabled)
     }
 }
+
+/// Records follow-up log lines. Registered once: `Logger` has no way to remove a logger.
+private final class FollowUpLogRecorder: Logging {
+    static let shared: FollowUpLogRecorder = {
+        let recorder = FollowUpLogRecorder()
+        Logger.addLogging(recorder)
+        return recorder
+    }()
+
+    private let lock = NSLock()
+    private var lines: [String] = []
+
+    func addMessage(message: LogMessage) {
+        guard message.text.hasPrefix("Tap follow-up") else { return }
+        lock.withLock { lines.append(message.text) }
+    }
+
+    func take() -> [String] {
+        lock.withLock {
+            defer { lines.removeAll() }
+            return lines
+        }
+    }
+}
+
+final class TapFollowUpCaptureLogTests: XCTestCase {
+
+    private var followUp: TapFollowUpCapture!
+    private var root: CALayer!
+    private let logs = FollowUpLogRecorder.shared
+
+    override func setUp() {
+        super.setUp()
+        Logger.enableLevel(.debug)
+        root = CALayer()
+        followUp = TapFollowUpCapture()
+        followUp.delay = 0.1
+        followUp.settleInterval = 0.05
+        followUp.rootLayerProvider = { [unowned self] in self.root }
+        followUp.requestCapture = {}
+        _ = logs.take()
+    }
+
+    override func tearDown() {
+        followUp.cancelPending()
+        followUp = nil
+        root = nil
+        _ = logs.take()
+        super.tearDown()
+    }
+
+    func testLogsCancelWhenNewTapStarts() {
+        followUp.schedule()
+        followUp.cancelPending()
+        XCTAssertEqual(logs.take(), ["Tap follow-up cancelled: a new tap started"])
+    }
+
+    func testNoCancelLogWhenNothingPending() {
+        followUp.cancelPending()
+        XCTAssertEqual(logs.take(), [])
+    }
+
+    func testLogsCancelWhenRecordingStops() {
+        followUp.schedule()
+        followUp.reset()
+        XCTAssertEqual(logs.take(), ["Tap follow-up cancelled: recording stopped"])
+    }
+
+    func testLogsCancelWhenSettingTurnedOff() {
+        followUp.schedule()
+        followUp.isEnabled = false
+        XCTAssertEqual(logs.take(), ["Tap follow-up cancelled: view update capture was disabled"])
+    }
+
+    func testLogsCapture() {
+        followUp.noteCaptured(rootLayer: root)
+        root.addSublayer(CALayer())
+        followUp.check()
+        followUp.check()
+        XCTAssertEqual(logs.take(), ["Tap follow-up capturing: screen changed and settled after 2 checks"])
+    }
+
+    func testLogsSkipWhenSettingIsOff() {
+        followUp.isEnabled = false
+        _ = logs.take()
+        followUp.schedule()
+        followUp.check()
+        let skipped = "Tap follow-up skipped: view update capture is disabled"
+        XCTAssertEqual(logs.take(), [skipped, skipped])
+    }
+}

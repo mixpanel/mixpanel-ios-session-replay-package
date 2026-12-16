@@ -44,7 +44,7 @@ final class TapFollowUpCapture {
     /// a pending follow-up and stops fingerprinting captures.
     var isEnabled = true {
         didSet {
-            if !isEnabled { reset() }
+            if !isEnabled { reset(reason: "view update capture was disabled") }
         }
     }
     /// How long after a tap ends the first settle check runs.
@@ -71,26 +71,37 @@ final class TapFollowUpCapture {
 
     /// Called when a tap ends: (re)starts the follow-up.
     func schedule() {
-        guard isEnabled else { return }
-        cancelPending()
+        guard isEnabled else {
+            Logger.debug(message: "Tap follow-up skipped: view update capture is disabled")
+            return
+        }
+        cancelPending(reason: "a newer tap ended")
         enqueue(after: delay)
     }
 
-    /// Called when a new tap begins, and when recording stops.
-    func cancelPending() {
+    /// Called when a new tap begins, and when recording stops or the setting is turned off.
+    func cancelPending(reason: String = "a new tap started") {
+        if pending != nil {
+            Logger.debug(message: "Tap follow-up cancelled: \(reason)")
+        }
+        clearPending()
+    }
+
+    /// Called when recording stops: forget the pending follow-up and the saved fingerprint.
+    func reset(reason: String = "recording stopped") {
+        // Recording can be stopped from any thread.
+        ThreadUtils.runOnMainThread { [weak self] in
+            self?.cancelPending(reason: reason)
+            self?.lastCapturedFingerprint = nil
+        }
+    }
+
+    /// Ends the current follow-up without logging: it finished, or is being replaced.
+    private func clearPending() {
         pending?.cancel()
         pending = nil
         previousCheck = nil
         checksDone = 0
-    }
-
-    /// Called when recording stops: forget the pending follow-up and the saved fingerprint.
-    func reset() {
-        // Recording can be stopped from any thread.
-        ThreadUtils.runOnMainThread { [weak self] in
-            self?.cancelPending()
-            self?.lastCapturedFingerprint = nil
-        }
     }
 
     /// Saves what the screen looked like when a frame was captured.
@@ -109,9 +120,14 @@ final class TapFollowUpCapture {
     @discardableResult
     func check() -> Outcome {
         pending = nil
-        guard isEnabled else { return .disabled }
+        guard isEnabled else {
+            Logger.debug(message: "Tap follow-up skipped: view update capture is disabled")
+            clearPending()
+            return .disabled
+        }
         guard let root = rootLayerProvider() else {
-            cancelPending()
+            Logger.debug(message: "Tap follow-up skipped: no window to capture")
+            clearPending()
             return .noWindow
         }
         let current = Self.fingerprint(of: root, maxLayers: maxLayers)
@@ -119,19 +135,22 @@ final class TapFollowUpCapture {
         if moving {
             checksDone += 1
             guard checksDone <= maxSettleChecks else {
-                Logger.debug(message: "Tap follow-up dropped: screen still animating")
-                cancelPending()
+                Logger.debug(
+                    message: "Tap follow-up dropped: screen still animating after \(maxSettleChecks) settle checks")
+                clearPending()
                 return .gaveUp
             }
             previousCheck = current
             enqueue(after: settleInterval)
             return .waiting
         }
-        cancelPending()
+        let settleChecks = checksDone + 1
+        clearPending()
         guard current != lastCapturedFingerprint else {
             Logger.debug(message: "Tap follow-up skipped: screen unchanged since last capture")
             return .unchanged
         }
+        Logger.debug(message: "Tap follow-up capturing: screen changed and settled after \(settleChecks) checks")
         requestCapture()
         return .captured
     }
