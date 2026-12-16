@@ -456,6 +456,7 @@ open class MPSessionReplayInstance: MPSessionReplaying {
         }
         shouldRecordSession = false
         isRecording = false
+        TapFollowUpCapture.shared.reset()
 
         // Disable debug mask overlay
         debugMaskOverlayManager?.disable()

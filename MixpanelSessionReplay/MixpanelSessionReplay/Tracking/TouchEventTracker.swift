@@ -107,6 +107,7 @@ struct TouchEventTracker {
         lastSampledTimestamp = touch.timestamp
 
         MPSessionReplay.getInstance()?.debugMaskOverlayManager?.enableTransitioningState()
+        TapFollowUpCapture.shared.cancelPending()
         publishInteraction(MouseInteraction.touchStart, touch)
         MPSessionReplay.getInstance()?.record(touch.timestamp)
     }
@@ -139,6 +140,7 @@ struct TouchEventTracker {
         publishInteraction(interaction, touch)
         resetGesture()
         MPSessionReplay.getInstance()?.record(touch.timestamp)
+        TapFollowUpCapture.shared.schedule()
     }
 
     private static func flushSamples() {

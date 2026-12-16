@@ -236,6 +236,7 @@ class ScreenRecorder {
             if let compressedData = frame.image.jpegData(
                 compressionQuality: ImageSettings.jpegCompressionRate)
             {
+                TapFollowUpCapture.shared.noteCaptured(rootLayer: currentWindow.layer)
                 return CapturedScreenshot(data: compressedData, capturedAtMs: frame.capturedAtMs)
             }
             Logger.warn(message: "Failed to compress image to jpeg")

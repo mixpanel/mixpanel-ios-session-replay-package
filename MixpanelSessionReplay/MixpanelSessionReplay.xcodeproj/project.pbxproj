@@ -38,6 +38,8 @@
 		1723182C2C35ED9700EF3FEF /* Swizzler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1723182B2C35ED9700EF3FEF /* Swizzler.swift */; };
 		174B50A32CC8618E00861A62 /* ScreenRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 174B50A22CC8618E00861A62 /* ScreenRecorder.swift */; };
 		174B50A52CCAC1BE00861A62 /* TouchEventTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 174B50A42CCAC1BE00861A62 /* TouchEventTracker.swift */; };
+		4A5C0F122EF8A00100A4A001 /* TapFollowUpCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5C0F112EF8A00100A4A001 /* TapFollowUpCapture.swift */; };
+		4A5C0F142EF8A00100A4A001 /* TapFollowUpCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5C0F132EF8A00100A4A001 /* TapFollowUpCaptureTests.swift */; };
 		174B50A72CCC430000861A62 /* TimestampUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 174B50A62CCC430000861A62 /* TimestampUtils.swift */; };
 		17A710CC2CD2AEF7002287CA /* ViewUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A710CB2CD2AEF7002287CA /* ViewUtils.swift */; };
 		17ABC2252E2D8CCE005041C1 /* SettingsServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17ABC2242E2D8CCE005041C1 /* SettingsServiceTests.swift */; };
@@ -142,6 +144,8 @@
 		1723182B2C35ED9700EF3FEF /* Swizzler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Swizzler.swift; sourceTree = "<group>"; };
 		174B50A22CC8618E00861A62 /* ScreenRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecorder.swift; sourceTree = "<group>"; };
 		174B50A42CCAC1BE00861A62 /* TouchEventTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchEventTracker.swift; sourceTree = "<group>"; };
+		4A5C0F112EF8A00100A4A001 /* TapFollowUpCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFollowUpCapture.swift; sourceTree = "<group>"; };
+		4A5C0F132EF8A00100A4A001 /* TapFollowUpCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapFollowUpCaptureTests.swift; sourceTree = "<group>"; };
 		174B50A62CCC430000861A62 /* TimestampUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimestampUtils.swift; sourceTree = "<group>"; };
 		17A710CB2CD2AEF7002287CA /* ViewUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewUtils.swift; sourceTree = "<group>"; };
 		17ABC2242E2D8CCE005041C1 /* SettingsServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsServiceTests.swift; sourceTree = "<group>"; };
@@ -291,6 +295,7 @@
 			children = (
 				167A78A12D7773B500298D2C /* ScreenRecorderTests.swift */,
 				167A78912D7620A100298D2C /* TouchEventTrackerTests.swift */,
+				4A5C0F132EF8A00100A4A001 /* TapFollowUpCaptureTests.swift */,
 				AB0000000000000000000601 /* EventHandlerTouchTests.swift */,
 			);
 			path = Tracking;
@@ -497,6 +502,7 @@
 				864DFFEE2C3EDF92003B258E /* EventHandler.swift */,
 				8650D2E42C13BC39008903B1 /* EventPublisher.swift */,
 				174B50A42CCAC1BE00861A62 /* TouchEventTracker.swift */,
+				4A5C0F112EF8A00100A4A001 /* TapFollowUpCapture.swift */,
 			);
 			path = Tracking;
 			sourceTree = "<group>";
@@ -655,6 +661,7 @@
 				17E5AD5A2D66946400D1068A /* JSONHandler.swift in Sources */,
 				8650D2F92C13BD3E008903B1 /* ReadWriteLock.swift in Sources */,
 				174B50A52CCAC1BE00861A62 /* TouchEventTracker.swift in Sources */,
+				4A5C0F122EF8A00100A4A001 /* TapFollowUpCapture.swift in Sources */,
 				86E80E3F2C1BA6F100515FD6 /* DeviceInfo.swift in Sources */,
 				17F94D422E2C7635007E7579 /* SettingsService.swift in Sources */,
 				174B50A32CC8618E00861A62 /* ScreenRecorder.swift in Sources */,
@@ -701,6 +708,7 @@
 				864DFFE92C3B5815003B258E /* FlushRequestTests.swift in Sources */,
 				1707D96A2DEE424F00D330D6 /* SwizzlerTests.swift in Sources */,
 				167A78922D7620A100298D2C /* TouchEventTrackerTests.swift in Sources */,
+				4A5C0F142EF8A00100A4A001 /* TapFollowUpCaptureTests.swift in Sources */,
 				AB0000000000000000000602 /* EventHandlerTouchTests.swift in Sources */,
 				167A789B2D762C8D00298D2C /* ViewUtilsTests.swift in Sources */,
 				17ABC2252E2D8CCE005041C1 /* SettingsServiceTests.swift in Sources */,
