@@ -276,6 +276,21 @@ final class WireframeLayoutGoldenTests: XCTestCase {
         XCTAssertEqual(elements.count, 1, "the button is the only element on screen")
     }
 
+    /// Privacy guard for the same UIKit shape: a masked laid-out `UIButton` must not
+    /// surface its title through the inner `UIButtonLabel` — as the button's own text,
+    /// or as a sibling element — whatever iOS does with its accessibility traits.
+    func test_layout_maskedButtonTitleNeverReachesWireframe() {
+        let secret = "SECRET-4242"
+        let pay = button(title: secret)
+        pay.mpReplaySensitive = true
+        layout([pay])
+        let elements = manager.walkHierarchy(in: root, window: window).wireframes
+        XCTAssertFalse(elements.isEmpty)
+        XCTAssertFalse(
+            elements.contains { $0.text?.contains(secret) == true },
+            "a masked button's title must not appear in any wireframe element")
+    }
+
     func test_layout_buttonWithTitle() {
         layout([button(title: "Submit")])
         assertGolden("layout_button_title.json")
