@@ -17,6 +17,10 @@ import SwiftUI
 @main
 struct SampleAppApp: App {
     init() {
+        // Line-buffer stdout so `Logger` output (and anything else printed) shows up
+        // promptly in a redirected console instead of sitting in a full buffer.
+        setvbuf(stdout, nil, _IOLBF, 0)
+
         let config = MPSessionReplayConfig(
             autoMaskedViews: [],
             enableLogging: true,
@@ -26,6 +30,7 @@ struct SampleAppApp: App {
                 overlayColors: nil,
                 wireframeEmitter: { snapshot in
                     WireframeConsole.shared.push(snapshot)
+                    CaptureMetrics.shared.push(snapshot)
                 }
             ),
             wireframesOptions: MPWireframesOptions(sensitiveRules: [])

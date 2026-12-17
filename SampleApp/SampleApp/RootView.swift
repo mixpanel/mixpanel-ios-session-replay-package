@@ -25,6 +25,9 @@ struct RootView: View {
 
                 NavigationView { ExtractionLabScreen() }
                     .tabItem { Label("Lab", systemImage: "flask") }
+
+                NavigationView { ViewUpdateScenarioScreen() }
+                    .tabItem { Label("View Update", systemImage: "timer") }
             }
 
             if showConsole {
