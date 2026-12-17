@@ -182,6 +182,16 @@ class ScreenRecorder {
         }
     }
 
+    /// Whether `view` draws: neither it nor any ancestor is hidden or fully transparent.
+    func isShown(_ view: UIView) -> Bool {
+        var current: UIView? = view
+        while let shown = current {
+            if shown.isHidden || shown.alpha == 0 { return false }
+            current = shown.superview
+        }
+        return true
+    }
+
     /// Get the top view for the given window. This will return the view of the top most view controller.
     /// - Parameter window: UIWindow object
     /// - Returns: return the top view and the view bounds with reference to the screen
@@ -194,6 +204,13 @@ class ScreenRecorder {
                 viewController: res.viewController, isPresented: res.isPresented, window: window)
         else {
             return (nil, nil, false)
+        }
+        // A presented controller whose view isn't shown leaves what's on screen elsewhere
+        // in the window: a menu's controller sits in a transparent container while the
+        // menu itself is drawn in a sibling of it. Capture the window so the menu is in
+        // the frame, and masked by the same walk as everything else.
+        if res.isPresented, !isShown(view) {
+            view = window
         }
         // Get the frame with respect to window, to see if its within the screen bounds
         var viewBounds = view.convert(view.bounds, to: window)

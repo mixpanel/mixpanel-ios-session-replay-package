@@ -225,6 +225,86 @@ class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(recorder.walkRoots(for: popover, in: mockWindow), [popover, navController.view])
     }
 
+    // MARK: - Presented controllers that aren't shown (menus)
+
+    /// The shape of an open menu: the presented controller's view sits in a transparent
+    /// container, and the menu, with `label`, is drawn in a sibling of that container.
+    private func openMenu(containerAlpha: CGFloat = 0)
+        -> (window: UIWindow, container: UIView, label: UILabel)
+    {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let presenter = PresentingViewController()
+        window.rootViewController = presenter
+        window.isHidden = false
+
+        let menuController = UIViewController()
+        let container = UIView(frame: window.bounds)
+        container.alpha = containerAlpha
+        container.addSubview(menuController.view)
+        window.addSubview(container)
+        presenter.stubPresentedViewController = menuController
+
+        let menu = UIView(frame: CGRect(x: 80, y: 400, width: 240, height: 140))
+        let label = UILabel(frame: CGRect(x: 16, y: 16, width: 200, height: 20))
+        label.text = "Card 4111 1111 1111 1111"
+        menu.addSubview(label)
+        window.addSubview(menu)
+        return (window, container, label)
+    }
+
+    func testIsShown_falseWhenItOrAnAncestorIsHiddenOrTransparent() {
+        let outer = UIView()
+        let inner = UIView()
+        outer.addSubview(inner)
+        XCTAssertTrue(recorder.isShown(inner))
+
+        outer.alpha = 0
+        XCTAssertFalse(recorder.isShown(inner), "transparent ancestor")
+        outer.alpha = 1
+        outer.isHidden = true
+        XCTAssertFalse(recorder.isShown(inner), "hidden ancestor")
+        outer.isHidden = false
+        inner.isHidden = true
+        XCTAssertFalse(recorder.isShown(inner), "hidden itself")
+    }
+
+    func testGetTopViewFor_presentedControllerNotShown_capturesTheWindow() {
+        let (window, _, _) = openMenu()
+
+        let result = recorder.getTopViewFor(window: window)
+
+        XCTAssertIdentical(result.view, window)
+        XCTAssertEqual(result.viewBounds, window.bounds)
+        XCTAssertTrue(result.isPresented)
+    }
+
+    func testGetTopViewFor_presentedControllerShown_keepsItsContainer() {
+        let (window, container, _) = openMenu(containerAlpha: 1)
+        XCTAssertIdentical(recorder.getTopViewFor(window: window).view, container)
+    }
+
+    func testRenderViewHierarchyAsImage_presentedControllerNotShown_rendersAFrame() {
+        let (window, _, _) = openMenu()
+        XCTAssertNotNil(
+            recorder.renderViewHierarchyAsImage(window: window),
+            "Capturing the transparent container was skipped as not visible, so no frame was sent")
+    }
+
+    func testOpenMenu_textIsMaskedInTheWindowCapture() throws {
+        let (window, _, label) = openMenu()
+        let manager = SensitiveViewManager.shared
+        let maskAllText = manager.maskAllText
+        defer { manager.maskAllText = maskAllText }
+        manager.maskAllText = true
+
+        let view = try XCTUnwrap(recorder.getTopViewFor(window: window).view)
+        let roots = recorder.walkRoots(for: view, in: window)
+        let labelRect = HashableRect(label.convert(label.bounds, to: window))
+
+        XCTAssertEqual(roots, [window])
+        XCTAssertEqual(manager.walkHierarchy(in: roots, window: window).frames[labelRect], .auto)
+    }
+
     func testGetTopViewFor_presentedNonPopoverKeepsSuperviewRule() {
         let viewController = UIViewController()
         let wrapper = UIView()

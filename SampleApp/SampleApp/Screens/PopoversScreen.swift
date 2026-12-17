@@ -178,6 +178,12 @@ final class UIKitPopoversVC: UIViewController, UIPopoverPresentationControllerDe
             ])
         stack.addArrangedSubview(menuButton)
 
+        // Long-press lifts a preview of the row above the menu.
+        let previewRow = label("Long-press: \(PopoverText.message)")
+        previewRow.isUserInteractionEnabled = true
+        previewRow.addInteraction(UIContextMenuInteraction(delegate: self))
+        stack.addArrangedSubview(previewRow)
+
         let datePicker = UIDatePicker()
         datePicker.preferredDatePickerStyle = .compact
         let dateRow = UIStackView(arrangedSubviews: [label("Compact date picker"), datePicker])
@@ -241,5 +247,18 @@ final class UIKitPopoversVC: UIViewController, UIPopoverPresentationControllerDe
         -> UIModalPresentationStyle
     {
         .none
+    }
+}
+
+extension UIKitPopoversVC: UIContextMenuInteractionDelegate {
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
+            UIMenu(children: [
+                UIAction(title: "Copy") { _ in },
+                UIAction(title: "Delete", attributes: .destructive) { _ in },
+            ])
+        }
     }
 }
