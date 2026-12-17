@@ -128,6 +128,256 @@ class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(result, expectedView, "Should return presented view controller's view")
     }
 
+    // MARK: - Popover presentations
+
+    func testDirectChild_returnsContainerChildHoldingNestedView() {
+        let container = UIView()
+        let popover = UIView()
+        let content = UIView()
+        let presented = UIView()
+        container.addSubview(popover)
+        popover.addSubview(content)
+        content.addSubview(presented)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: presented), popover)
+    }
+
+    func testDirectChild_returnsViewItselfWhenItIsADirectChild() {
+        let container = UIView()
+        let view = UIView()
+        container.addSubview(view)
+
+        XCTAssertIdentical(recorder.directChild(of: container, containing: view), view)
+    }
+
+    func testDirectChild_returnsNilWhenViewIsOutsideContainer() {
+        let container = UIView()
+        let elsewhere = UIView()
+        let view = UIView()
+        elsewhere.addSubview(view)
+
+        XCTAssertNil(recorder.directChild(of: container, containing: view))
+        XCTAssertNil(recorder.directChild(of: container, containing: container))
+    }
+
+    func testPopoverChromeView_nilWhenNotPresentedAsPopover() {
+        let viewController = UIViewController()
+        XCTAssertNil(recorder.popoverChromeView(for: viewController))
+
+        // A popover-style controller that isn't on screen has no container to search.
+        let popoverController = UIViewController()
+        popoverController.modalPresentationStyle = .popover
+        XCTAssertNil(recorder.popoverChromeView(for: popoverController))
+    }
+
+    func testPresentedController_isTheTopOfTheParentChain() {
+        let child = UIViewController()
+        let navController = UINavigationController(rootViewController: child)
+        let standalone = UIViewController()
+
+        XCTAssertIdentical(recorder.presentedController(containing: child), navController)
+        XCTAssertIdentical(recorder.presentedController(containing: navController), navController)
+        XCTAssertIdentical(recorder.presentedController(containing: standalone), standalone)
+    }
+
+    /// A navigation controller shown as a popover: `container › popover › navController.view`.
+    /// The test host can't present a real popover, so the navigation controller reports a
+    /// stub popover presentation whose container view is `container`.
+    private func navigationControllerInPopover()
+        -> (child: UIViewController, navController: UINavigationController, popover: UIView)
+    {
+        let child = UIViewController()
+        let navController = PopoverPresentedNavigationController(rootViewController: child)
+        let container = UIView(frame: mockWindow.bounds)
+        let popover = UIView(frame: CGRect(x: 40, y: 200, width: 300, height: 260))
+        container.addSubview(popover)
+        popover.addSubview(navController.view)
+        let presentation = StubPopoverPresentationController(
+            presentedViewController: navController, presenting: nil)
+        presentation.stubContainerView = container
+        navController.stubPresentationController = presentation
+        return (child, navController, popover)
+    }
+
+    func testPopoverChromeView_navigationControllerPopover_foundFromItsVisibleChild() {
+        let (child, _, popover) = navigationControllerInPopover()
+
+        // The visible child wasn't presented itself; the popover belongs to its parent.
+        XCTAssertIdentical(recorder.popoverChromeView(for: child), popover)
+        XCTAssertIdentical(
+            recorder.getTopViewFor(viewController: child, isPresented: true, window: mockWindow), popover)
+    }
+
+    func testWalkRoots_navigationControllerPopover_secondRootIsTheWholeNavigationController() {
+        let (_, navController, popover) = navigationControllerInPopover()
+        // iOS 27 shape: the presented view sits under a zero-frame view that doesn't clip.
+        let zero = UIView(frame: .zero)
+        navController.view.removeFromSuperview()
+        zero.addSubview(navController.view)
+        popover.addSubview(zero)
+        navController.view.frame = popover.bounds
+        let presenter = PresentingViewController()
+        presenter.stubPresentedViewController = navController
+        mockWindow.rootViewController = presenter
+
+        // The navigation bar is a sibling of the child's view, so walking only the child
+        // would leave the bar's title out.
+        XCTAssertEqual(recorder.walkRoots(for: popover, in: mockWindow), [popover, navController.view])
+    }
+
+    // MARK: - Presented controllers that aren't shown (menus)
+
+    /// The shape of an open menu: the presented controller's view sits in a transparent
+    /// container, and the menu, with `label`, is drawn in a sibling of that container.
+    private func openMenu(containerAlpha: CGFloat = 0)
+        -> (window: UIWindow, container: UIView, label: UILabel)
+    {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let presenter = PresentingViewController()
+        window.rootViewController = presenter
+        window.isHidden = false
+
+        let menuController = UIViewController()
+        let container = UIView(frame: window.bounds)
+        container.alpha = containerAlpha
+        container.addSubview(menuController.view)
+        window.addSubview(container)
+        presenter.stubPresentedViewController = menuController
+
+        let menu = UIView(frame: CGRect(x: 80, y: 400, width: 240, height: 140))
+        let label = UILabel(frame: CGRect(x: 16, y: 16, width: 200, height: 20))
+        label.text = "Card 4111 1111 1111 1111"
+        menu.addSubview(label)
+        window.addSubview(menu)
+        return (window, container, label)
+    }
+
+    func testIsShown_falseWhenItOrAnAncestorIsHiddenOrTransparent() {
+        let outer = UIView()
+        let inner = UIView()
+        outer.addSubview(inner)
+        XCTAssertTrue(recorder.isShown(inner))
+
+        outer.alpha = 0
+        XCTAssertFalse(recorder.isShown(inner), "transparent ancestor")
+        outer.alpha = 1
+        outer.isHidden = true
+        XCTAssertFalse(recorder.isShown(inner), "hidden ancestor")
+        outer.isHidden = false
+        inner.isHidden = true
+        XCTAssertFalse(recorder.isShown(inner), "hidden itself")
+    }
+
+    func testGetTopViewFor_presentedControllerNotShown_capturesTheWindow() {
+        let (window, _, _) = openMenu()
+
+        let result = recorder.getTopViewFor(window: window)
+
+        XCTAssertIdentical(result.view, window)
+        XCTAssertEqual(result.viewBounds, window.bounds)
+        XCTAssertTrue(result.isPresented)
+    }
+
+    func testGetTopViewFor_presentedControllerShown_keepsItsContainer() {
+        let (window, container, _) = openMenu(containerAlpha: 1)
+        XCTAssertIdentical(recorder.getTopViewFor(window: window).view, container)
+    }
+
+    func testRenderViewHierarchyAsImage_presentedControllerNotShown_rendersAFrame() {
+        let (window, _, _) = openMenu()
+        XCTAssertNotNil(
+            recorder.renderViewHierarchyAsImage(window: window),
+            "Capturing the transparent container was skipped as not visible, so no frame was sent")
+    }
+
+    func testOpenMenu_textIsMaskedInTheWindowCapture() throws {
+        let (window, _, label) = openMenu()
+        let manager = SensitiveViewManager.shared
+        let maskAllText = manager.maskAllText
+        defer { manager.maskAllText = maskAllText }
+        manager.maskAllText = true
+
+        let view = try XCTUnwrap(recorder.getTopViewFor(window: window).view)
+        let roots = recorder.walkRoots(for: view, in: window)
+        let labelRect = HashableRect(label.convert(label.bounds, to: window))
+
+        XCTAssertEqual(roots, [window])
+        XCTAssertEqual(manager.walkHierarchy(in: roots, window: window).frames[labelRect], .auto)
+    }
+
+    func testGetTopViewFor_presentedNonPopoverKeepsSuperviewRule() {
+        let viewController = UIViewController()
+        let wrapper = UIView()
+        wrapper.addSubview(viewController.view)
+
+        let result = recorder.getTopViewFor(
+            viewController: viewController, isPresented: true, window: mockWindow)
+        XCTAssertIdentical(result, wrapper)
+    }
+
+    // MARK: - unreachedContent
+
+    /// `root › wrapper › zero › content`, the iOS 27 popover shape, with `zero` at
+    /// `.zero` and `configure` applied to it.
+    private func contentBehindZeroFrame(configure: (UIView) -> Void = { _ in })
+        -> (root: UIView, zero: UIView, content: UIView)
+    {
+        let root = UIView(frame: CGRect(x: 80, y: 250, width: 240, height: 220))
+        let wrapper = UIView(frame: root.bounds)
+        let zero = UIView(frame: .zero)
+        let content = UIView(frame: CGRect(x: 0, y: 0, width: 240, height: 208))
+        zero.addSubview(content)
+        wrapper.addSubview(zero)
+        root.addSubview(wrapper)
+        configure(zero)
+        return (root, zero, content)
+    }
+
+    func testUnreachedContent_returnsContentBehindNonClippingZeroFrameAncestor() {
+        let (root, _, content) = contentBehindZeroFrame()
+        XCTAssertIdentical(recorder.unreachedContent(content, under: root), content)
+    }
+
+    func testUnreachedContent_nilWhenTheWalkAlreadyReachesIt() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 240, height: 220))
+        let wrapper = UIView(frame: root.bounds)
+        let content = UIView(frame: root.bounds)
+        wrapper.addSubview(content)
+        root.addSubview(wrapper)
+
+        XCTAssertNil(recorder.unreachedContent(content, under: root), "No ancestor is skipped: no second walk")
+    }
+
+    func testUnreachedContent_nilWhenAnAncestorHidesIt() {
+        let cases: [(String, (UIView) -> Void)] = [
+            ("clipping zero frame", { $0.clipsToBounds = true }),
+            ("hidden", { $0.isHidden = true }),
+            ("alpha 0", { $0.alpha = 0 }),
+        ]
+        for (name, configure) in cases {
+            let (root, _, content) = contentBehindZeroFrame(configure: configure)
+            XCTAssertNil(recorder.unreachedContent(content, under: root), name)
+        }
+    }
+
+    func testUnreachedContent_nilWhenContentIsNotUnderRootOrIsRoot() {
+        let (root, _, content) = contentBehindZeroFrame()
+        let elsewhere = UIView(frame: root.frame)
+
+        XCTAssertNil(recorder.unreachedContent(content, under: elsewhere))
+        XCTAssertNil(recorder.unreachedContent(root, under: root))
+        XCTAssertNil(recorder.unreachedContent(nil, under: root))
+
+        content.isHidden = true
+        XCTAssertNil(recorder.unreachedContent(content, under: root), "Hidden content isn't drawn")
+    }
+
+    func testWalkRoots_notPresented_isJustTheRoot() {
+        let root = UIView()
+        mockWindow.rootViewController = UIViewController()
+        XCTAssertEqual(recorder.walkRoots(for: root, in: mockWindow), [root])
+    }
+
     func testGetTopViewFor_UsesWindowAsFallback() {
         let result = recorder.getTopViewFor(viewController: nil, isPresented: false, window: mockWindow)
         XCTAssertEqual(result, mockWindow, "Should return window as fallback if viewController is nil")
@@ -328,4 +578,23 @@ private final class CapturingCustomEventSubscriber: EventListener {
     func receivedTouchEvent(_ rawEvent: RawTouchEvent) {}
     func receivedScreenshotEvent(_ rawEvent: RawScreenshotEvent) {}
     func receivedCustomEvent(_ event: SessionEvent) { onCustom(event) }
+}
+
+/// A popover presentation whose container view the test sets, since the test host can't
+/// present one for real.
+private final class StubPopoverPresentationController: UIPopoverPresentationController {
+    var stubContainerView: UIView?
+    override var containerView: UIView? { stubContainerView }
+}
+
+/// A navigation controller that reports the presentation the test gives it.
+private final class PopoverPresentedNavigationController: UINavigationController {
+    var stubPresentationController: UIPresentationController?
+    override var presentationController: UIPresentationController? { stubPresentationController }
+}
+
+/// A root controller that reports the presented controller the test gives it.
+private final class PresentingViewController: UIViewController {
+    var stubPresentedViewController: UIViewController?
+    override var presentedViewController: UIViewController? { stubPresentedViewController }
 }

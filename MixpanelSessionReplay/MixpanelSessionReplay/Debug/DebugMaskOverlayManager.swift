@@ -278,6 +278,7 @@ class DebugMaskOverlayManager {
 
         // Compute mask decisions — the maskRegionsListener callback will
         // deliver the results (including unmask entries) to updateMaskRegions
-        _ = SensitiveViewManager.shared.walkHierarchy(in: view, window: currentWindow)
+        _ = SensitiveViewManager.shared.walkHierarchy(
+            in: ScreenRecorder.shared.walkRoots(for: view, in: currentWindow), window: currentWindow)
     }
 }

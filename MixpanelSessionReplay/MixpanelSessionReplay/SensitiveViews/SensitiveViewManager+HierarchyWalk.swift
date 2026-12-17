@@ -43,9 +43,19 @@ extension SensitiveViewManager {
     func walkHierarchy(in rootView: UIView, window: UIView)
         -> (frames: [HashableRect: MaskDecision], wireframes: [WireframeElement])
     {
+        walkHierarchy(in: [rootView], window: window)
+    }
+
+    /// Walks each of `roots` in turn as one walk, so an unmask anywhere still overrides
+    /// automatic masks from every root. Later roots draw on top, so their elements follow.
+    func walkHierarchy(in roots: [UIView], window: UIView)
+        -> (frames: [HashableRect: MaskDecision], wireframes: [WireframeElement])
+    {
         let walk = HierarchyWalk(
             window: window, collectingWireframes: wireframeCollectionEnabled)
-        traverse(rootView, walk: walk, context: WalkContext())
+        for rootView in roots {
+            traverse(rootView, walk: walk, context: WalkContext())
+        }
 
         // An unmask overrides *auto* masking — that is what it is for — but never a
         // decision the developer made explicitly, so `.mask` and `.textInput` survive

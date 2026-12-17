@@ -745,6 +745,33 @@ final class SensitiveViewManagerWireframeTests: XCTestCase {
             "the scraped value it labels must not be")
     }
 
+    // MARK: - Popover content walked as a second root
+
+    /// A `UIAlertController`'s own view, loaded without presenting it, placed under a
+    /// zero-frame view the way iOS 27 nests popover content inside the glass chrome.
+    func test_alertContentUnderZeroFrame_secondRootMasksItsText() {
+        manager.maskAllText = true
+        let alert = UIAlertController(
+            title: "Showing ActionSheet", message: "This is Message", preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: "Delete", style: .destructive))
+        let root = UIView(frame: CGRect(x: 80, y: 250, width: 240, height: 220))
+        let zero = UIView(frame: .zero)
+        alert.view.frame = CGRect(x: 0, y: 0, width: 240, height: 208)
+        zero.addSubview(alert.view)
+        root.addSubview(zero)
+        window.addSubview(root)
+        alert.view.layoutIfNeeded()
+
+        let onlyRoot = manager.walkHierarchy(in: root, window: window)
+        XCTAssertTrue(onlyRoot.frames.isEmpty, "Premise: the chrome walk alone masks nothing")
+
+        let (frames, elements) = manager.walkHierarchy(in: [root, alert.view], window: window)
+        XCTAssertFalse(frames.isEmpty, "The alert's text is masked once its view is walked")
+        XCTAssertFalse(
+            elements.contains { $0.text == "Showing ActionSheet" || $0.text == "Delete" },
+            "Masked alert text must not reach the wireframe")
+    }
+
     // MARK: - The mask set is untouched by wireframe collection
 
     /// `mask > unmask > mpReplaySensitive(true)` must record only the enclosing mask.

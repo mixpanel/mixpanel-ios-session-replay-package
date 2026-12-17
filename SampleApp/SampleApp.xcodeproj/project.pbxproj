@@ -14,6 +14,7 @@
 		AB01010101010101010109 /* SwiftUIInputsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB01010101010101010108 /* SwiftUIInputsScreen.swift */; };
 		AB0101010101010101010B /* UIKitScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0101010101010101010A /* UIKitScreen.swift */; };
 		AB0101010101010101010D /* MixedScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0101010101010101010C /* MixedScreen.swift */; };
+		AB01010101010101010F02 /* PopoversScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB01010101010101010F01 /* PopoversScreen.swift */; };
 		AB0101010101010101020D /* ExtractionLabScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0101010101010101020C /* ExtractionLabScreen.swift */; };
 		AB01010101010101010200 /* MixpanelSessionReplay in Frameworks */ = {isa = PBXBuildFile; productRef = AB010101010101010101FF /* MixpanelSessionReplay */; };
 /* End PBXBuildFile section */
@@ -27,6 +28,7 @@
 		AB01010101010101010108 /* SwiftUIInputsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIInputsScreen.swift; sourceTree = "<group>"; };
 		AB0101010101010101010A /* UIKitScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitScreen.swift; sourceTree = "<group>"; };
 		AB0101010101010101010C /* MixedScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixedScreen.swift; sourceTree = "<group>"; };
+		AB01010101010101010F01 /* PopoversScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoversScreen.swift; sourceTree = "<group>"; };
 		AB0101010101010101020C /* ExtractionLabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtractionLabScreen.swift; sourceTree = "<group>"; };
 		AB0101010101010101010E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -78,6 +80,7 @@
 				AB01010101010101010108 /* SwiftUIInputsScreen.swift */,
 				AB0101010101010101010A /* UIKitScreen.swift */,
 				AB0101010101010101010C /* MixedScreen.swift */,
+				AB01010101010101010F01 /* PopoversScreen.swift */,
 				AB0101010101010101020C /* ExtractionLabScreen.swift */,
 			);
 			path = Screens;
@@ -164,6 +167,7 @@
 				AB01010101010101010109 /* SwiftUIInputsScreen.swift in Sources */,
 				AB0101010101010101010B /* UIKitScreen.swift in Sources */,
 				AB0101010101010101010D /* MixedScreen.swift in Sources */,
+				AB01010101010101010F02 /* PopoversScreen.swift in Sources */,
 				AB0101010101010101020D /* ExtractionLabScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

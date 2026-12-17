@@ -23,6 +23,9 @@ struct RootView: View {
                 NavigationView { MixedScreen() }
                     .tabItem { Label("Mixed", systemImage: "rectangle.on.rectangle") }
 
+                NavigationView { PopoversScreen() }
+                    .tabItem { Label("Popovers", systemImage: "bubble.middle.top") }
+
                 NavigationView { ExtractionLabScreen() }
                     .tabItem { Label("Lab", systemImage: "flask") }
             }
